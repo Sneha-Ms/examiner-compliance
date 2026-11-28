@@ -74,3 +74,16 @@ new ADR and mark the old one "Superseded by ADR-xxx".
   - Designed only: DLT version, Genie, row filters, real groups, dev/test/prod, model serving for the risk model, AI Gateway, Lakehouse Monitoring.
   - Deliverable docs are merged into fewer files (README, model_card, evaluation, governance, operations).
 - **Consequence:** Every assessment section is still covered and demonstrable. The items that are only Designed are listed in the README productionization section.
+
+### ADR-016 — Bronze and Silver ingestion details
+- **Context:** The Bronze and Silver build needed some design choices that earlier ADRs do not cover.
+- **Decision:**
+  - **Bronze is all STRING.** Every business column is read as STRING with an explicit schema. A bad value never breaks the read. Bronze checks required columns and test-casts typed columns with `try_cast`; failing rows go to `bronze_quarantine` with an `error_reason`. Silver does the real casts.
+  - **batch_id = file name.** Files are named `<SOURCE>-<yyyymmdd>-<seq>` (e.g. `CORE-20261130-01.json`). Bronze reads `_metadata.file_name`, so batch IDs are deterministic and sort in delivery order.
+  - **Bronze MERGE on record_hash, insert only.** Exact duplicates in a file are dropped first (`dropDuplicates`), then `WHEN NOT MATCHED THEN INSERT`. A changed row (same business key, new hash) is a new Bronze row: Bronze keeps the history.
+  - **Silver "latest wins"** = highest `bronze_batch_id` per business key (tie-break `record_hash`). The Silver MERGE updates a row only when a column changed (null-safe `<=>` on every column except `silver_processed_at`), so a rerun writes nothing.
+  - **Late arrival** = a transaction in a later batch than the first batch that delivered its month. This tells the control engine which periods to rerun.
+  - **foreachBatch on serverless:** the micro-batch function may run in a separate Python process that cannot see the repo folder, so `bronze.py` registers the `examiner` package with `cloudpickle.register_pickle_by_value`.
+  - **Reference tables** (fx rates, matrices, report calendar, pinned IDs, attestations) and `ml.exception_training_set` are written straight to Delta by `01_generate_data`. They are not source feeds.
+  - **The generator is pure Python** (no Spark), so it is unit-tested locally. The tests re-implement each control rule in Python and prove that only the planted rows fail.
+- **Consequence:** Simple to explain and rerun-safe. The planted IDs are fixed in code, not dependent on random draws.

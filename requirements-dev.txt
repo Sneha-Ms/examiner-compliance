@@ -1,0 +1,3 @@
+# Local development and CI (unit tests). Databricks serverless already has these.
+pytest>=7
+pyyaml>=6

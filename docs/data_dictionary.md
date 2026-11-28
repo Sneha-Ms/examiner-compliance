@@ -126,7 +126,37 @@ Columns as in `controls_spec.md` §1, plus `frequency`, `remediation_action`.
 | days_overdue | INT | Derived |
 
 ### Quarantine
-`bronze.bronze_quarantine`: `source_table, raw_payload, error_reason, source_file, batch_id, ingestion_timestamp`.
+`bronze.bronze_quarantine`: `source_table, raw_payload, error_reason, source_file, batch_id, ingestion_timestamp, record_hash`.
+`error_reason` examples: `MISSING:transaction_id`, `INVALID_DECIMAL:amount`, `INVALID_DATE:account_open_date`,
+`INVALID_TIMESTAMP:transaction_timestamp`, `RESCUED_DATA`. Several reasons are joined with `; `.
+`record_hash` makes the quarantine MERGE idempotent.
+
+### Bronze column types
+Bronze keeps every business column as **STRING**, as the source sent it (ADR-016). Silver casts the types.
+
+### Derived Silver columns (beyond the lists above)
+
+| Table | Column | Type | Meaning |
+|---|---|---|---|
+| silver_customer_account | account_status_source | STRING | Raw status code from the source (`A`, `Dormant`, ...) |
+| silver_customer_account | days_since_customer_activity | INT | `as_of_date - last_customer_activity_date` |
+| silver_customer_account | is_dormant_derived | BOOLEAN | ACTIVE in the source but inactive ≥ 365 days → status set to DORMANT |
+| silver_transaction | transaction_period | STRING | `YYYY-MM` of `transaction_date` |
+| silver_transaction | fx_rate_to_cad | DECIMAL(12,6) | Rate used for `amount_cad` |
+| silver_transaction | is_cash | BOOLEAN | CASH_DEPOSIT or CASH_WITHDRAWAL |
+| silver_transaction | is_international | BOOLEAN | `country_code <> 'CA'` |
+| silver_employee_access | is_terminated | BOOLEAN | `termination_date IS NOT NULL` |
+| silver_employee_access | review_age_days | INT | `as_of_date - access_review_date` |
+| silver_regulatory_reporting | expected_report_key | STRING | Match key to `reference.report_calendar` (`LCTR\|TXN-50151`, `OSFI_LIQUIDITY\|2026-11`); NULL = no calendar entry (e.g. STR) |
+| silver_control_catalogue | is_active | BOOLEAN | `active_flag = 'Y'` |
+
+**is_late_arriving (transactions):** the row came in a later batch than the first batch that
+delivered its month (`bronze_batch_id > min(bronze_batch_id) for the same transaction_period`).
+After drop 2: 25 late rows + the TXN-50090 correction = 26.
+
+**dq_flags values:** `ORPHAN_ACCOUNT, CUSTOMER_ACCOUNT_MISMATCH, MISSING_FX_RATE,
+ACTIVITY_AFTER_ACCOUNT_CLOSE, UNMAPPED_<column>, MISSING_EMAIL, CLOSE_DATE_ON_OPEN_ACCOUNT,
+MISSING_REVIEW_DATE, NO_CALENDAR_ENTRY, CLOSED_WITHOUT_CLOSER`.
 
 ---
 
@@ -185,7 +215,7 @@ model_version, generated_at, full_response_text`
 | Table | Purpose |
 |---|---|
 | features.exception_features | One row per exception: the nine risk factors |
-| ml.exception_training_set | Historical exceptions + `review_outcome` label |
+| ml.exception_training_set | Historical exceptions + `review_outcome` label (CONFIRMED / DISMISSED). Columns: training_record_id, control_id, control_domain, severity, severity_num, impact_amount_cad, control_criticality_num, repeat_count_12m, age_days, bu_open_exceptions, evidence_completeness, days_overdue, detection_confidence, review_outcome, reviewed_by, review_date. Written by `01_generate_data` |
 | ml.exception_risk_scores | exception_id, rule_score, ml_probability, risk_score, risk_band, top_risk_factors, recommended_priority, model_or_rule_version, scoring_timestamp, human_review_required |
 | ml.exception_risk_model | UC registered model (alias `champion`) |
 | serving.policy_chunks | chunk_id, doc_id, title, version, effective_date, owner, section, access_classification, chunk_text |
@@ -212,3 +242,27 @@ model_version, generated_at, full_response_text`
 | policy documents | 8 (7 topics + 1 RESTRICTED) |
 
 Random seed: `42` (reproducible).
+
+Actual volumes with seed 42 (checked 2026-11-28): 200 customers / 299 valid accounts (+2 quarantined),
+120 employees / 281 valid access rows (+2 quarantined), 5,016 transactions (drop 1: 5,136 lines incl.
+100 duplicates and 45 malformed; drop 2: 41 lines), 59 reports, 58 expected reports, 7 controls,
+20 issues, 400 training rows (202 CONFIRMED), 8 policies.
+
+---
+
+## 6. Landing zone layout and batch IDs
+
+Volume: `/Volumes/<catalog>/reference/landing/`. The file name is the batch ID (ADR-016).
+
+| Folder | Drop 1 files | Drop 2 files |
+|---|---|---|
+| customer_account/ | `CORE-20261130-01.csv` | — |
+| employee_access/ | `IAM-20261130-01.csv` | — |
+| control_catalogue/ | `GRC-20261130-01.csv` | — |
+| compliance_issues/ | `GRC-20261201-01.csv` | — |
+| regulatory_reporting/ | `REGRPT-20261201-01.csv` | — |
+| transaction/ | `CORE-20261130-01.json` (JSON lines) | `CORE-20261201-01.json` |
+| policies/ | 8 markdown files | — |
+| _checkpoints/bronze_transaction/ | Auto Loader checkpoint | |
+
+Reference tables and `ml.exception_training_set` are written straight to Delta (not source feeds).

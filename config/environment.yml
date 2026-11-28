@@ -1,0 +1,47 @@
+# environment.yml — all run parameters for Examiner.
+# Notebooks read this file. Job parameters (widgets) can override
+# catalog, as_of_date and period. Do not hardcode these values in notebooks.
+
+# Unity Catalog (ADR-002). If CREATE CATALOG is not allowed, set this to "workspace".
+catalog: examiner_compliance
+
+schemas:
+  - bronze
+  - silver
+  - gold
+  - controls
+  - features
+  - ml
+  - serving
+  - monitoring
+  - reference
+
+# Reproducible demo date (ADR-012). All "overdue" and "age" logic uses this date,
+# never current_date().
+as_of_date: "2026-12-02"
+
+# Control test periods. "period" is the main run ("previous month" of as_of_date).
+# "prior_period" is the month before, used to show repeat exceptions (PS-04c).
+period: "2026-11"
+prior_period: "2026-10"
+
+# Window of synthetic transaction data.
+data_start_date: "2026-09-01"
+data_end_date: "2026-11-30"
+
+base_currency: CAD
+
+# Landing zone: one UC Volume. Each dataset has its own sub-folder.
+# {catalog} is filled in by examiner.config.load_config().
+landing_volume: reference.landing
+landing_path: "/Volumes/{catalog}/reference/landing"
+checkpoint_path: "/Volumes/{catalog}/reference/landing/_checkpoints"
+policies_path: "/Volumes/{catalog}/reference/landing/policies"
+
+# Synthetic data generator (ADR-003, ADR-015).
+seed: 42
+
+# Foundation Model API endpoints (checked in the Serving page, A0.3).
+models:
+  chat: databricks-meta-llama-3-3-70b-instruct
+  embedding: databricks-gte-large-en

@@ -11,6 +11,9 @@ ID, acceptance criteria and a status label.
 
 Priority: **M** = must have for the demo, **S** = should have, **C** = could have.
 
+¹ Code complete and tested locally (pytest + local Spark/Delta smoke test) on 2026-11-28. Confirm in the
+Free Edition workspace (run 00 → 03), then drop the footnote.
+
 **Scope (ADR-015):** lean build for a Sunday 29 Nov submission. Small data, one engine, one
 agent, two small dashboards. Items marked `Designed` below are documented, not built.
 
@@ -32,39 +35,39 @@ issue and never takes external action without human review.
 
 | ID | Requirement | Acceptance criteria | Pri | Status |
 |---|---|---|---|---|
-| REQ-D01 | Customer and account dataset | Fields per `data_dictionary.md`; ~200 customers, ~300 accounts; includes DORMANT and CLOSED accounts; includes synthetic PII columns for masking demo | M | TODO |
-| REQ-D02 | Transaction dataset | ~5,000 rows, 2026-09-01 to 2026-11-30; planted exceptions per `controls_spec.md` | M | TODO |
-| REQ-D03 | Employee-access dataset | ~120 employees, ~300 access rows; terminated, overdue-review, unauthorized and SoD cases | M | TODO |
-| REQ-D04 | Regulatory-reporting dataset | ~60 reports (LCTR, EFTR, OSFI returns) + `reference.report_calendar` of expected reports; missing, late, unapproved, unreconciled cases | M | TODO |
-| REQ-D05 | Control catalogue | 6 active controls + 1 inactive control (to prove `active_flag` filter) | M | TODO |
-| REQ-D06 | Compliance issues | ~20 issues with owner, status, target date, validation status; ISS-301 overdue | M | TODO |
-| REQ-D07 | Policy documents | 8 synthetic markdown documents (7 topics + 1 RESTRICTED playbook) with title, version, effective date, owner, sections, access classification | M | TODO |
-| REQ-D08 | Data quality defects planted | ~2% exact duplicates, ~1% malformed rows, business duplicates, late-arriving rows | M | TODO |
-| REQ-D09 | Historical review outcomes | ~400 synthetic labelled exceptions (`review_outcome` CONFIRMED / DISMISSED) generated directly into `ml.exception_training_set` | M | TODO |
+| REQ-D01 | Customer and account dataset | Fields per `data_dictionary.md`; ~200 customers, ~300 accounts; includes DORMANT and CLOSED accounts; includes synthetic PII columns for masking demo | M | Implemented¹ |
+| REQ-D02 | Transaction dataset | ~5,000 rows, 2026-09-01 to 2026-11-30; planted exceptions per `controls_spec.md` | M | Implemented¹ |
+| REQ-D03 | Employee-access dataset | ~120 employees, ~300 access rows; terminated, overdue-review, unauthorized and SoD cases | M | Implemented¹ |
+| REQ-D04 | Regulatory-reporting dataset | ~60 reports (LCTR, EFTR, OSFI returns) + `reference.report_calendar` of expected reports; missing, late, unapproved, unreconciled cases | M | Implemented¹ |
+| REQ-D05 | Control catalogue | 6 active controls + 1 inactive control (to prove `active_flag` filter) | M | Implemented¹ |
+| REQ-D06 | Compliance issues | ~20 issues with owner, status, target date, validation status; ISS-301 overdue | M | Implemented¹ |
+| REQ-D07 | Policy documents | 8 synthetic markdown documents (7 topics + 1 RESTRICTED playbook) with title, version, effective date, owner, sections, access classification | M | Implemented¹ |
+| REQ-D08 | Data quality defects planted | ~2% exact duplicates, ~1% malformed rows, business duplicates, late-arriving rows | M | Implemented¹ |
+| REQ-D09 | Historical review outcomes | ~400 synthetic labelled exceptions (`review_outcome` CONFIRMED / DISMISSED) generated directly into `ml.exception_training_set` | M | Implemented¹ |
 
 ## 2. Bronze layer (assessment §4)
 
 | ID | Requirement | Acceptance criteria | Pri | Status |
 |---|---|---|---|---|
-| REQ-B01 | Six Bronze Delta tables | `bronze_customer_account, bronze_transaction, bronze_employee_access, bronze_regulatory_reporting, bronze_control_catalogue, bronze_compliance_issues` exist | M | TODO |
-| REQ-B02 | Ingestion metadata | Every row has `ingestion_timestamp, batch_id, source_file, source_system, record_hash` | M | TODO |
-| REQ-B03 | Idempotent processing | Running the same batch twice does not change row counts (test proves it) | M | TODO |
-| REQ-B04 | Duplicate handling | Exact duplicates (same `record_hash`) are not inserted twice | M | TODO |
-| REQ-B05 | Malformed-record handling | Bad rows go to `bronze_quarantine` with `error_reason`; good rows continue | M | TODO |
-| REQ-B06 | Incremental / near-real-time path | Auto Loader + Structured Streaming for transactions with checkpoint, `availableNow` trigger; drop 2 loads only new rows | M | TODO |
+| REQ-B01 | Six Bronze Delta tables | `bronze_customer_account, bronze_transaction, bronze_employee_access, bronze_regulatory_reporting, bronze_control_catalogue, bronze_compliance_issues` exist | M | Implemented¹ |
+| REQ-B02 | Ingestion metadata | Every row has `ingestion_timestamp, batch_id, source_file, source_system, record_hash` | M | Implemented¹ |
+| REQ-B03 | Idempotent processing | Running the same batch twice does not change row counts (test proves it) | M | Implemented¹ |
+| REQ-B04 | Duplicate handling | Exact duplicates (same `record_hash`) are not inserted twice | M | Implemented¹ |
+| REQ-B05 | Malformed-record handling | Bad rows go to `bronze_quarantine` with `error_reason`; good rows continue | M | Implemented¹ |
+| REQ-B06 | Incremental / near-real-time path | Auto Loader + Structured Streaming for transactions with checkpoint, `availableNow` trigger; drop 2 loads only new rows | M | Implemented¹ |
 
 ## 3. Silver layer (assessment §4)
 
 | ID | Requirement | Acceptance criteria | Pri | Status |
 |---|---|---|---|---|
-| REQ-S01 | Six Silver tables | `silver_*` equivalents of the Bronze tables exist | M | TODO |
-| REQ-S02 | Consistent types | Amounts DECIMAL(18,2), timestamps TIMESTAMP (UTC), dates DATE | M | TODO |
-| REQ-S03 | Standardization | Currencies converted to CAD (`amount_cad`) via `reference.fx_rates`; statuses mapped to a fixed set | M | TODO |
-| REQ-S04 | Deduplication | One row per business key; latest version wins | M | TODO |
-| REQ-S05 | Relationships resolved | Transactions join to accounts and customers; orphan rows flagged (`is_orphan`) | M | TODO |
-| REQ-S06 | Business rules | e.g. dormant derivation, privileged-review age, report due date | M | TODO |
-| REQ-S07 | Late-arriving records | MERGE by business key handles rows that arrive after their period; affected periods can be rerun | M | TODO |
-| REQ-S08 | Lineage preserved | Silver rows keep `bronze_record_hash`, `batch_id`, `source_file`, `silver_processed_at` | M | TODO |
+| REQ-S01 | Six Silver tables | `silver_*` equivalents of the Bronze tables exist | M | Implemented¹ |
+| REQ-S02 | Consistent types | Amounts DECIMAL(18,2), timestamps TIMESTAMP (UTC), dates DATE | M | Implemented¹ |
+| REQ-S03 | Standardization | Currencies converted to CAD (`amount_cad`) via `reference.fx_rates`; statuses mapped to a fixed set | M | Implemented¹ |
+| REQ-S04 | Deduplication | One row per business key; latest version wins | M | Implemented¹ |
+| REQ-S05 | Relationships resolved | Transactions join to accounts and customers; orphan rows flagged (`is_orphan`) | M | Implemented¹ |
+| REQ-S06 | Business rules | e.g. dormant derivation, privileged-review age, report due date | M | Implemented¹ |
+| REQ-S07 | Late-arriving records | MERGE by business key handles rows that arrive after their period; affected periods can be rerun | M | Implemented¹ |
+| REQ-S08 | Lineage preserved | Silver rows keep `bronze_record_hash`, `batch_id`, `source_file`, `silver_processed_at` | M | Implemented¹ |
 
 ## 4. Gold layer (assessment §4)
 
