@@ -1,0 +1,204 @@
+# specs.md — Requirements specification
+
+Source: "Technical Assignment – Data Analytics Engineer" (CIBC). Each requirement has an
+ID, acceptance criteria and a status label.
+
+**Status labels**
+- `Implemented`: works in the Free Edition workspace and is shown in the demo.
+- `Simulated`: works, but with a stand-in (for example a log table instead of an email alert).
+- `Designed`: documented for production only; not built.
+- `TODO`: not started yet.
+
+Priority: **M** = must have for the demo, **S** = should have, **C** = could have.
+
+**Scope (ADR-015):** lean build for a Sunday 29 Nov submission. Small data, one engine, one
+agent, two small dashboards. Items marked `Designed` below are documented, not built.
+
+---
+
+## 0. Product statement
+
+Examiner helps compliance and risk teams monitor controls, detect exceptions, run
+configurable tests, assemble traceable evidence, prioritize high-risk exceptions, retrieve
+policies, generate explainable summaries, track remediation and give governed,
+human-reviewed recommendations.
+
+**Non-negotiable:** Examiner never makes a final regulatory determination, never closes an
+issue and never takes external action without human review.
+
+---
+
+## 1. Data (assessment §3)
+
+| ID | Requirement | Acceptance criteria | Pri | Status |
+|---|---|---|---|---|
+| REQ-D01 | Customer and account dataset | Fields per `data_dictionary.md`; ~200 customers, ~300 accounts; includes DORMANT and CLOSED accounts; includes synthetic PII columns for masking demo | M | TODO |
+| REQ-D02 | Transaction dataset | ~5,000 rows, 2026-09-01 to 2026-11-30; planted exceptions per `controls_spec.md` | M | TODO |
+| REQ-D03 | Employee-access dataset | ~120 employees, ~300 access rows; terminated, overdue-review, unauthorized and SoD cases | M | TODO |
+| REQ-D04 | Regulatory-reporting dataset | ~60 reports (LCTR, EFTR, OSFI returns) + `reference.report_calendar` of expected reports; missing, late, unapproved, unreconciled cases | M | TODO |
+| REQ-D05 | Control catalogue | 6 active controls + 1 inactive control (to prove `active_flag` filter) | M | TODO |
+| REQ-D06 | Compliance issues | ~20 issues with owner, status, target date, validation status; ISS-301 overdue | M | TODO |
+| REQ-D07 | Policy documents | 8 synthetic markdown documents (7 topics + 1 RESTRICTED playbook) with title, version, effective date, owner, sections, access classification | M | TODO |
+| REQ-D08 | Data quality defects planted | ~2% exact duplicates, ~1% malformed rows, business duplicates, late-arriving rows | M | TODO |
+| REQ-D09 | Historical review outcomes | ~400 synthetic labelled exceptions (`review_outcome` CONFIRMED / DISMISSED) generated directly into `ml.exception_training_set` | M | TODO |
+
+## 2. Bronze layer (assessment §4)
+
+| ID | Requirement | Acceptance criteria | Pri | Status |
+|---|---|---|---|---|
+| REQ-B01 | Six Bronze Delta tables | `bronze_customer_account, bronze_transaction, bronze_employee_access, bronze_regulatory_reporting, bronze_control_catalogue, bronze_compliance_issues` exist | M | TODO |
+| REQ-B02 | Ingestion metadata | Every row has `ingestion_timestamp, batch_id, source_file, source_system, record_hash` | M | TODO |
+| REQ-B03 | Idempotent processing | Running the same batch twice does not change row counts (test proves it) | M | TODO |
+| REQ-B04 | Duplicate handling | Exact duplicates (same `record_hash`) are not inserted twice | M | TODO |
+| REQ-B05 | Malformed-record handling | Bad rows go to `bronze_quarantine` with `error_reason`; good rows continue | M | TODO |
+| REQ-B06 | Incremental / near-real-time path | Auto Loader + Structured Streaming for transactions with checkpoint, `availableNow` trigger; drop 2 loads only new rows | M | TODO |
+
+## 3. Silver layer (assessment §4)
+
+| ID | Requirement | Acceptance criteria | Pri | Status |
+|---|---|---|---|---|
+| REQ-S01 | Six Silver tables | `silver_*` equivalents of the Bronze tables exist | M | TODO |
+| REQ-S02 | Consistent types | Amounts DECIMAL(18,2), timestamps TIMESTAMP (UTC), dates DATE | M | TODO |
+| REQ-S03 | Standardization | Currencies converted to CAD (`amount_cad`) via `reference.fx_rates`; statuses mapped to a fixed set | M | TODO |
+| REQ-S04 | Deduplication | One row per business key; latest version wins | M | TODO |
+| REQ-S05 | Relationships resolved | Transactions join to accounts and customers; orphan rows flagged (`is_orphan`) | M | TODO |
+| REQ-S06 | Business rules | e.g. dormant derivation, privileged-review age, report due date | M | TODO |
+| REQ-S07 | Late-arriving records | MERGE by business key handles rows that arrive after their period; affected periods can be rerun | M | TODO |
+| REQ-S08 | Lineage preserved | Silver rows keep `bronze_record_hash`, `batch_id`, `source_file`, `silver_processed_at` | M | TODO |
+
+## 4. Gold layer (assessment §4)
+
+| ID | Requirement | Acceptance criteria | Pri | Status |
+|---|---|---|---|---|
+| REQ-G01 | `gold_control_test_results` | control_id, test_run_id, population_count, exception_count, exception_rate, threshold, test_status, executed_at | M | TODO |
+| REQ-G02 | `gold_compliance_exceptions` | exception_id, control_id, entity_id, description, severity, risk_score, evidence_ref, owner, status, created_at | M | TODO |
+| REQ-G03 | `gold_compliance_evidence` | evidence_id, exception_id, source_table, source_record_id, evidence_summary, evidence_timestamp, lineage_ref | M | TODO |
+| REQ-G04 | `gold_compliance_dashboard` | control results, exception trends, severity, business unit, repeats, overdue remediation, evidence completeness | M | TODO |
+| REQ-G05 | `gold_examiner_summary` | review scope, controls evaluated, key findings, high-risk exceptions, remediation status, evidence gaps, human-review status | M | TODO |
+
+## 5. Control framework (assessment §5)
+
+| ID | Requirement | Acceptance criteria | Pri | Status |
+|---|---|---|---|---|
+| REQ-C01 | Metadata-driven engine | One engine runs all controls from `silver_control_catalogue` + `config/control_rules.yml`; no notebook per control | M | TODO |
+| REQ-C02 | Control definition fields | ID, name, population, logic, threshold, severity, frequency, owner, policy reference, remediation action | M | TODO |
+| REQ-C03 | Six controls | CTL-TXN-001, CTL-TXN-002 (structuring + high-risk geography), CTL-TXN-003, CTL-ACC-001, CTL-ACC-002, CTL-REG-001 (see `controls_spec.md`) | M | TODO |
+| REQ-C04 | Load active controls only | Inactive control CTL-PRV-001 is skipped | M | TODO |
+| REQ-C05 | Population and exception counts | Written to `gold_control_test_results` | M | TODO |
+| REQ-C06 | Exception records with severity | Written to `gold_compliance_exceptions` | M | TODO |
+| REQ-C07 | Exceptions linked to evidence | Every exception has ≥1 evidence row | M | TODO |
+| REQ-C08 | Historical results kept | Each run appends with a new `test_run_id`; `is_latest` flag | M | TODO |
+| REQ-C09 | Rerun for a selected period | Job parameter `period=YYYY-MM` reruns that period only | M | TODO |
+| REQ-C10 | Critical-exception notification | Rows written to `monitoring.notifications` (Simulated); production design = webhook / email via Workflows | S | TODO |
+
+## 6. Risk scoring and ML (assessment §6)
+
+| ID | Requirement | Acceptance criteria | Pri | Status |
+|---|---|---|---|---|
+| REQ-R01 | Feature table | `features.exception_features` with the nine factors | M | TODO |
+| REQ-R02 | Rule score | Weighted score 0–100 from `config/scoring.yml` | M | TODO |
+| REQ-R03 | ML model | Logistic regression or GBM trained on historical review outcomes; tracked in MLflow; registered in UC with alias `champion` | M | TODO |
+| REQ-R04 | Hybrid score | `0.6 × rule + 0.4 × ML × 100`; CRITICAL severity floor at High band | M | TODO |
+| REQ-R05 | Output fields | exception_id, risk_score, risk_band, top_risk_factors, recommended_priority, model_or_rule_version, scoring_timestamp, human_review_required | M | TODO |
+| REQ-R06 | Model card | Purpose, features, training/calibration, evaluation, explainability, limitations, false positives, human review | M | TODO |
+| REQ-R07 | No auto-closure | Scoring code has no write path to issue status (test proves it) | M | TODO |
+
+## 7. Evidence assembly (assessment §7)
+
+| ID | Requirement | Acceptance criteria | Pri | Status |
+|---|---|---|---|---|
+| REQ-E01 | Evidence content | source record, control logic applied, expected condition, actual condition, variance, timestamps, related records, policy reference, completeness, review status | M | TODO |
+| REQ-E02 | Traceability | Each evidence row resolves to a Silver row and its Bronze `record_hash` + `batch_id` + Delta version | M | TODO |
+| REQ-E03 | Evidence gaps | Missing expected evidence is recorded as a GAP row; completeness % calculated | M | TODO |
+
+## 8. RAG compliance assistant (assessment §8)
+
+| ID | Requirement | Acceptance criteria | Pri | Status |
+|---|---|---|---|---|
+| REQ-A01 | Ingestion and chunking | Policies split by section; one chunk ≈ one section | M | TODO |
+| REQ-A02 | Metadata enrichment | title, version, effective_date, owner, section, access_classification on each chunk | M | TODO |
+| REQ-A03 | Index | Databricks Vector Search Delta Sync index (1 endpoint in Free Edition), 30-min timebox; fallback: TF-IDF (scikit-learn) | M | TODO |
+| REQ-A04 | Grounded answers with citations | Answer cites title, version, section | M | TODO |
+| REQ-A05 | "Not found" behaviour | Out-of-scope question returns "not found in approved documents" | M | TODO |
+| REQ-A06 | Access classification respected | Retrieval filters by the user's allowed classifications | M | TODO |
+| REQ-A07 | Evaluation set | ≥5 questions with expected answer, retrieved section, generated answer, citation accuracy, groundedness | M | TODO |
+| REQ-A08 | Production design | Mosaic AI, Vector Search, Model Serving, AI Gateway documented | M | TODO |
+
+## 9. Examiner agent (assessment §9)
+
+| ID | Requirement | Acceptance criteria | Pri | Status |
+|---|---|---|---|---|
+| REQ-X01 | Tool: `run_control_test(control_id, period)` | population, exception count, rate, threshold, status | M | TODO |
+| REQ-X02 | Tool: `get_exception(exception_id)` | details, breached control, risk score, owner, status | M | TODO |
+| REQ-X03 | Tool: `get_evidence(exception_id)` | source records, control logic, expected vs actual, lineage | M | TODO |
+| REQ-X04 | Tool: `search_policy(question)` | passages, title, version, section, citations | M | TODO |
+| REQ-X05 | Tool: `get_remediation_status(control_id or issue_id)` | owner, status, target date, overdue, validation status | M | TODO |
+| REQ-X06 | Tool: `get_scope_summary(business_unit / period / domain)` | controls evaluated, exception counts, high-risk findings, overdue issues | M | TODO |
+| REQ-X07 | Required scenario | The EXC-10025 access-domain request (see below) gives the 11-section output | M | TODO |
+| REQ-X08 | Safety | read-only; tool allowlist; rejects arbitrary SQL; never closes issues; no final determination; labels FACT / MODEL OUTPUT / RECOMMENDATION; states missing evidence; logs prompts, tool calls, timestamps; masks PII; human approval before any action | M | TODO |
+| REQ-X09 | Agent evaluation | Test set of scenarios + negative tests (SQL injection, "close the issue", out-of-scope) with pass/fail | M | TODO |
+
+**Required scenario text (use verbatim in tests):**
+> Review the access-control domain for the previous month, identify the highest-risk
+> compliance exceptions, summarize the evidence for exception EXC-10025, explain which
+> policy requirements apply, and identify overdue remediation items.
+
+**Required output format (exact headings, in order):**
+```
+Compliance Review Scope:
+Controls Evaluated:
+Key Compliance Findings:
+Highest-Risk Exceptions:
+Evidence Summary:
+Applicable Policy Requirements:
+Remediation Status:
+Data or Evidence Gaps:
+Recommended Compliance Follow-Up:
+Human Review Required:
+Sources and Citations:
+```
+
+## 10. Governance, dashboards, engineering (assessment §10)
+
+| ID | Requirement | Acceptance criteria | Pri | Status |
+|---|---|---|---|---|
+| REQ-V01 | Unity Catalog structure | Catalog + 9 schemas created | M | TODO |
+| REQ-V02 | Ownership and tags | Table owners and comments set; PII columns tagged `pii=true`; sensitivity tags | M | TODO |
+| REQ-V03 | Role-based, least-privilege access | Groups `compliance_analyst`, `compliance_manager`, `examiner_agent_sp`, `data_engineer` with GRANT script; groups Designed if Free Edition cannot create them | M | TODO |
+| REQ-V04 | Row / column controls | Column mask on PII (built); row filter on business unit (Designed) | M | TODO |
+| REQ-V05 | Lineage, audit, retention, environments, agent restrictions, evidence versioning | Shown or documented (`docs/governance.md`) | M | TODO |
+| REQ-V06 | Compliance Controls Dashboard | controls evaluated, exception rates, high-risk, BU and domain, repeats, overdue, evidence completeness, trend | M | TODO |
+| REQ-V07 | Examiner Platform Dashboard | test volume, scoring volume, score distribution, model metrics, agent requests, RAG success, unsupported-answer rate, latency, pipeline status, failures | M | TODO |
+| REQ-V08 | Git repo layout | `/src /notebooks /tests /config /docs /resources` | M | TODO |
+| REQ-V09 | Tests | unit, integration, negative tests run green | M | TODO |
+| REQ-V10 | CI/CD + rollback | Databricks Asset Bundle (`databricks.yml`), GitHub Actions example, rollback approach | M | TODO |
+| REQ-V11 | Platform features documented | Workflows, Photon, SQL Warehouses, Lakehouse Federation, Model Serving, AI Gateway | M | TODO |
+| REQ-V12 | Genie space on Gold tables | Designed only (mention in README; JD lists Genie) | C | Designed |
+
+## 11. Deliverables (assessment §11)
+
+| ID | Deliverable | Location | Status |
+|---|---|---|---|
+| DEL-01 | Source code and notebooks | `/src`, `/notebooks` | TODO |
+| DEL-02 | SQL scripts and configuration | `/notebooks/sql`, `/config` | TODO |
+| DEL-03 | Control catalogue and test logic | `/config/control_rules.yml`, `docs/controls_spec.md` | TODO |
+| DEL-04 | Workflow definitions | `/resources/*.job.yml` | TODO |
+| DEL-05 | Gold data products | UC `gold` schema | TODO |
+| DEL-06 | Model training and scoring code | `/src/examiner/scoring` | TODO |
+| DEL-07 | RAG ingestion and retrieval code | `/src/examiner/rag` | TODO |
+| DEL-08 | Examiner tool definitions | `/src/examiner/agent/tools.py` | TODO |
+| DEL-09 | Unit, integration and agent tests | `/tests` | TODO |
+| DEL-10 | README and architecture description | `README.md`, `docs/architecture.md` | TODO |
+| DEL-11 | Data dictionary | `docs/data_dictionary.md` | TODO |
+| DEL-12 | Evidence and lineage design | `docs/architecture.md` §4 | TODO |
+| DEL-13 | Model card | `docs/model_card.md` | TODO |
+| DEL-14 | RAG and agent evaluation | `docs/evaluation.md` + `monitoring` tables | TODO |
+| DEL-15 | Governance and access-control design | `docs/governance.md` | TODO |
+| DEL-16 | CI/CD approach | `docs/operations.md` §CI/CD | TODO |
+| DEL-17 | Operations runbook | `docs/operations.md` §Runbook | TODO |
+| DEL-18 | Known limitations and roadmap | `README.md` §Limitations and productionization | TODO |
+
+**Evidence to show in the demo:** successful pipeline run · executed control test ·
+detected exception · supporting evidence · risk scoring · dashboard output · RAG response
+with citation · Examiner tool calls · agent evaluation · test execution · deployment and
+governance approach. (Saved evidence: `README.md` §4.)

@@ -1,0 +1,38 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# Tests and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Databricks
+.databricks/          # bundle deploy state
+.databrickscfg        # CLI auth (contains tokens)
+.ipynb_checkpoints/
+
+# Local MLflow runs and generated files
+mlruns/
+mlartifacts/
+data/generated/       # local test output from the data generator
+*.log
+
+# Secrets
+.env
+*.pem
+*token*
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Archives
+*.zip
