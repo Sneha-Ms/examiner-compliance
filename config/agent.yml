@@ -32,8 +32,10 @@ standard_policy_questions:
 overdue_policy_question: "What must the owner do when remediation of an issue is overdue?"
 gap_policy_question: "What must an AI summary say when expected evidence is missing?"
 
-# Optional LLM narrative (the model comes from environment.yml models.chat).
+# Optional LLM rewrite of the response (the model comes from environment.yml models.chat).
+# Off by default (ADR-028): the validated template is the response. Notebook 07 widget use_llm = true
+# turns it on for one run. RAG answers (06, search_policy passages) do not depend on this setting.
 llm:
-  enabled: true
+  enabled: false
   temperature: 0
   max_tokens: 4000             # the workspace draft is ~3,500 tokens; a cut-off answer -> template

@@ -245,6 +245,7 @@ new ADR and mark the old one "Superseded by ADR-xxx".
     validator as the template: the 11 headings in order, a tag on every bullet, valid citations, no
     forbidden wording, no email, no new IDs and no dropped IDs. Then code sets the Human Review section.
     A rejected rewrite is audited (`llm_narrative`, `REJECTED`) and the template is used.
+    (The agent rewrite is off by default since ADR-028; these rules apply when it is turned on.)
 - **Consequence:** An LLM failure can make the text less fluent, never wrong or unsafe. The eval
   records which path produced each answer.
 
@@ -288,3 +289,22 @@ new ADR and mark the old one "Superseded by ADR-xxx".
     exceptions" does not select the Compliance BU.
 - **Consequence:** The output is predictable and testable. Recommendations come from fixed rules
   (escalation, revised plan, missing evidence), not from the LLM.
+
+### ADR-028 — Agent response: template by default, LLM rewrite optional
+- **Context:** The workspace run (2026-11-29) measured the optional LLM rewrite of the
+  agent response. It took 78 s of the 97 s scenario (61 s in AGT-01), rewrote ~3,500 tokens and
+  changed little wording (e.g. "Reviewer to confirm" stayed). One of the two scenario rewrites was rejected
+  by the validator (markdown headings; fixed since). The RAG answers, by contrast, take ~2.5 s and
+  improve citation accuracy (0.60 template → 0.83 LLM).
+- **Decision:**
+  - `agent.yml → llm.enabled: false`. The agent response is the deterministic template: facts from the
+    tools, recommendations from fixed rules, every bullet tagged, validated (ADR-024, ADR-027).
+  - The LLM stays where it adds value: grounded policy answers in `06_rag` (ADR-024).
+  - The rewrite code, its validator and tests stay. The 07 widget `use_llm` (`config` | `true` |
+    `false`) turns it on for one run; `config` follows `agent.yml`.
+  - Updates ADR-009 for the agent narrative: the template is the default, not only the fallback.
+- **Consequence:** The scenario runs in about 20 s instead of ~97 s, with the same output every time,
+  which suits a regulator-facing audit trail. The cost is less fluent wording. `generation =
+  template` in `gold_examiner_summary` and the eval shows which path produced each response.
+  Production: an LLM could write a short executive summary at the top (validated the same way)
+  instead of rewriting the whole response.

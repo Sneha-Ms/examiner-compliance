@@ -31,7 +31,7 @@ GOLD     gold_compliance_dashboard (aggregates)
         │            → Vector Search Delta Sync index (or TF-IDF fallback) → grounded answer + citations
         │
         ▼
-AGENT    Examiner: deterministic orchestrator + 6 read-only tools + LLM summary step
+AGENT    Examiner: deterministic orchestrator + 6 read-only tools + template response (LLM rewrite optional)
          → gold_examiner_summary (PENDING_REVIEW) + monitoring.agent_audit_log
         │
         ▼
@@ -81,8 +81,8 @@ Model training runs inside 05_risk_scoring in the prototype; production = separa
 ## 5. Agent design (Examiner)
 
 - **Orchestrator:** deterministic Python planner (ADR-008). It parses the scope (domain, period,
-  exception IDs) with validation, calls tools in a fixed order, then the LLM writes the
-  narrative **only from tool outputs**.
+  exception IDs) with validation, calls tools in a fixed order, then renders the 11-section
+  response **only from tool outputs** with a template (ADR-027, ADR-028).
 - **Tools:** six Python functions in `src/examiner/agent/tools.py`. Each one runs a
   **parameterized, pre-written** SELECT on gold / ml / silver issue tables (or the policy retriever),
   through `Db.query(sql, params)` with named markers (ADR-025). Inputs are validated with regex
@@ -93,8 +93,9 @@ Model training runs inside 05_risk_scoring in the prototype; production = separa
   statement tagged FACT / MODEL OUTPUT / RECOMMENDATION; "Human Review Required: YES" always.
 - **Audit:** every prompt, tool call, input, output hash, latency and timestamp → `monitoring.agent_audit_log`.
 - **LLM:** Databricks Foundation Model API, pay-per-token `databricks-meta-llama-3-3-70b-instruct`
-  (available in Free Edition), temperature 0. It only rewrites the template's wording; the rewrite
-  must pass the same validator (ADR-024). Fallback: the template (same structure). See ADR-009.
+  (available in Free Edition), temperature 0. It writes the grounded RAG answers (06, ADR-024). For
+  the agent it is off by default (ADR-028): it can only reword the template, the rewrite must pass the
+  same validator, and it cost ~78 s per scenario. See ADR-009.
 - **RAG (06):** policy sections → `serving.policy_chunks` (CDF) → Vector Search Delta Sync index
   (endpoint `examiner-vs`, managed embeddings) or the TF-IDF fallback (ADR-021) → role filter
   (ADR-023) → `min_score` (ADR-022) → cited answer or "Not found in approved documents."

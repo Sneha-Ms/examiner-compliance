@@ -43,7 +43,8 @@ for name in ("catalog", "as_of_date", "period"):
     dbutils.widgets.text(name, "", f"{name} (blank = config)")
 dbutils.widgets.dropdown("role", "compliance_analyst",
                          ["compliance_analyst", "compliance_manager", "aml_investigator"], "Requester role")
-dbutils.widgets.dropdown("use_llm", "true", ["true", "false"], "LLM rewrites the narrative")
+dbutils.widgets.dropdown("use_llm", "config", ["config", "true", "false"],
+                         "LLM rewrite of the response (config = agent.yml llm.enabled)")
 dbutils.widgets.text("reviewer", "", "Human reviewer ID (blank = skip review)")
 dbutils.widgets.dropdown("review_decision", "APPROVED", ["APPROVED", "REJECTED"], "Review decision")
 dbutils.widgets.text("review_comment", "", "Review reason")
@@ -62,7 +63,10 @@ chunks_table = table(cfg, "serving", "policy_chunks")
 chunks = [r.asDict(recursive=True) for r in spark.table(chunks_table).collect()]
 retriever = build_retriever(rag, chunks, chunks_table, cfg["models"]["embedding"], create=False)
 llm, model_label = None, "template"
-if dbutils.widgets.get("use_llm") == "true" and agent_cfg["llm"]["enabled"]:
+use_llm = dbutils.widgets.get("use_llm")
+if use_llm == "config":                      # agent.yml llm.enabled: false by default (ADR-028)
+    use_llm = "true" if agent_cfg["llm"]["enabled"] else "false"
+if use_llm == "true":
     llm = make_chat_model(cfg["models"]["chat"], agent_cfg["llm"]["temperature"], agent_cfg["llm"]["max_tokens"])
     model_label = cfg["models"]["chat"]
 

@@ -175,6 +175,11 @@ heading lines only, before validation, and the prompt asks for plain headings. C
 unchanged (tests: markdown headings accepted; markdown headings + a dropped ID still rejected).
 The LLM step is about 80% of the scenario latency (78 s of 97 s).
 
+**Decision (ADR-028, 2026-11-29):** the agent LLM rewrite is now off by default. The agent response
+is the validated template (`generation = template`); the LLM stays for the RAG answers. The 07
+widget `use_llm = true` turns the rewrite on for one run. _To confirm: a rerun of 07 (AGT-01
+generation = template, latency about 20 s)._
+
 Unit tests behind the eval (`tests/agent/`, `tests/unit/test_rag_*.py`): guardrail refusals and
 non-refusals, input validators, the scope parser, the tools against the fake Db (found: false, PII
 masking, bound parameters, read-only Db), the output validator, the LLM rewrite (accepted, and 6 ways
