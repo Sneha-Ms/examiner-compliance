@@ -19,8 +19,9 @@ vector_search:
   ready_timeout_minutes: 20                        # timebox
   poll_seconds: 20
   top_k: 5
-  # Calibrated in 06_rag §5 (ADR-022). Provisional until the workspace run prints the scores.
-  min_score: 0.55
+  # Calibrated on the workspace run of 06_rag §4 (ADR-022, 2026-11-29): lowest positive top-1 =
+  # 0.612 (RAG-03), out-of-scope top-1 = 0.462 (RAG-06). Midpoint -> 0.54 (margin 0.075 each side).
+  min_score: 0.54
 
 tfidf:
   top_k: 5

@@ -99,7 +99,7 @@ class FakeIndex:
                                "Pipeline is in state RUNNING")
         self.synced = True
 
-    def similarity_search(self, query_text, columns, filters, num_results):
+    def similarity_search(self, query_text, columns, filters, num_results, disable_notice=False):
         self.calls.append(filters)
         data = [[r[c] for c in columns] + [r["score"]] for r in self.rows
                 if r["access_classification"] in filters["access_classification"]][:num_results]

@@ -211,6 +211,11 @@ new ADR and mark the old one "Superseded by ADR-xxx".
     0.8 instead of 0.6) but would leave only 0.035 below the weakest positive. We keep the midpoint:
     a missed policy is worse than an extra cited passage that a reviewer can ignore.
   - Vector Search: provisional 0.55 until the workspace run prints the scores; then set the midpoint.
+  - **Amendment (2026-11-29, workspace run of 06 §4):** Vector Search (gte-large-en) lowest positive
+    top-1 = 0.6118 (RAG-03), out-of-scope top-1 = 0.4618 (RAG-06) → **0.54** (margin 0.075 each side).
+    The scores sit in a narrow band (an unrelated question still scores 0.46), so the cut-off is
+    needed. RAG-07 (analyst, restricted topic) scores 0.5763 on allowed AML passages: the role filter,
+    not the cut-off, keeps POL-AML-008 out.
 - **Consequence:** Simple, explainable, the same rule for both backends. Limitation: TF-IDF cannot
   separate near-domain questions (e.g. "parental leave policy for employees" scores 0.19). The LLM's
   `NOT_FOUND` instruction is the second layer; semantic search should separate them better.

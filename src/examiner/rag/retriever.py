@@ -191,7 +191,8 @@ class VectorSearchRetriever(Retriever):
         if doc_id:
             filters["doc_id"] = doc_id
         response = self.index.similarity_search(query_text=query, columns=HIT_COLUMNS,
-                                                filters=filters, num_results=top_k)
+                                                filters=filters, num_results=top_k,
+                                                disable_notice=True)   # the client flag is not passed on
         columns = [c["name"] for c in response["manifest"]["columns"]]
         hits = []
         for row in response.get("result", {}).get("data_array", []) or []:

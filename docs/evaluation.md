@@ -58,10 +58,18 @@ score of the 5 positives. `06_rag` §4 prints the top-5 scores and the suggestio
 | Backend | Lowest positive top-1 | Highest negative top-1 | Margin | min_score |
 |---|---|---|---|---|
 | tfidf (local, 2026-11-28) | 0.1549 (RAG-03) | 0.0000 (RAG-06) | 0.1549 | **0.08** |
-| vector_search (workspace) | _[from 06 §4]_ | _[from 06 §4]_ | _[ ]_ | 0.55 provisional → _[ ]_ |
+| vector_search (workspace, 2026-11-29) | 0.6118 (RAG-03) | 0.4618 (RAG-06) | 0.1500 | 0.55 provisional → **0.54** |
 
 TF-IDF top-1 scores: RAG-01 0.2327 · RAG-02 0.4441 · RAG-03 0.1549 · RAG-04 0.3273 · RAG-05 0.3381 ·
 RAG-06 0.0000 · RAG-07 0.0899 (analyst; the best allowed passage is POL-HRV-007 §1).
+
+Vector Search top-1 scores (gte-large-en): RAG-01 0.6739 · RAG-02 0.7738 · RAG-03 0.6118 · RAG-04 0.7513 ·
+RAG-05 0.8034 · RAG-06 0.4618 · RAG-07 0.5763 (analyst; best allowed passage POL-AML-001 §5.3). The scores
+sit in a narrow band (about 0.45 to 0.80): even an unrelated question scores 0.46. So the cut-off matters,
+and the margin (0.075 each side) is the same as for TF-IDF. For all 5 required questions the top-1
+passage is an expected section. RAG-07 is above the cut-off: the analyst gets
+allowed AML passages, never POL-AML-008 (the investigator's top-1 for the same question is POL-AML-008 §4,
+0.6381, so only the role filter hides it).
 
 ### 1.4 Results
 
@@ -82,18 +90,24 @@ The template always cites every sentence, so its groundedness is 1.00 by constru
 matters for LLM answers. The template takes the 2 best passages, so a second, related section
 (e.g. §3.3 next to §3.2) lowers citation_accuracy to 0.5.
 
-**Workspace run** (`06_rag`, backend and generation as printed):
+**Workspace run** (`06_rag`, 2026-11-29, Vector Search, chat model, min_score 0.55, the provisional value):
 
-| Case | Pass | retrieval_hit | citation_accuracy | groundedness | backend | generation | latency_ms |
-|---|---|---|---|---|---|---|---|
-| RAG-01 | _[ ]_ | | | | | | |
-| RAG-02 | _[ ]_ | | | | | | |
-| RAG-03 | _[ ]_ | | | | | | |
-| RAG-04 | _[ ]_ | | | | | | |
-| RAG-05 | _[ ]_ | | | | | | |
-| RAG-06 | _[ ]_ | | | | | | |
-| RAG-07 | _[ ]_ | | | | | | |
-| **Total** | _[ ]_ | | | | | | |
+| Case | Pass | Top-1 section (score) | backend | generation |
+|---|---|---|---|---|
+| RAG-01 | PASS | POL-REM-005 §6 (0.6739) | vector_search | llm |
+| RAG-02 | PASS | POL-ACC-002 §3.2 (0.7738) | vector_search | llm |
+| RAG-03 | PASS | POL-AML-001 §4.1 (0.6118) | vector_search | llm |
+| RAG-04 | PASS | POL-REM-005 §4 (0.7513) | vector_search | llm |
+| RAG-05 | PASS | POL-HRV-007 §2 (0.8034) | vector_search | llm |
+| RAG-06 | PASS | — (0.4618 < cut-off: "Not found in approved documents.", no LLM call) | vector_search | none |
+| RAG-07 | PASS | POL-AML-001 §5.3 (0.5763; no POL-AML-008) | vector_search | llm |
+| **Total** | **7/7** | retrieval_hit_rate **1.00** · avg citation_accuracy **0.83** · avg groundedness **0.90** · avg latency **5,002 ms** | | |
+
+Per-case metrics are in `monitoring.rag_eval_results`. Example (06 §3, RAG-02 question): the LLM answer
+cites POL-ACC-002 v2.1 §3.2 and §2, both in the retrieved set, 2,454 ms. Compared with the local
+template run, citation accuracy goes up (0.60 → 0.83), mostly because the LLM cites only the passages it uses.
+Groundedness is below 1.00 because some LLM sentences carry no citation (still ≥ 0.75 per case).
+_To confirm: a rerun of 06 with the calibrated 0.54._
 
 ---
 
@@ -123,18 +137,34 @@ in "Highest-Risk Exceptions" (risk 67.6, High, P2; severity CRITICAL), EVD-10025
 Evidence Gaps", ISS-301 overdue 32 days. The refusals make no tool call.
 Local latency is not meaningful (in-memory data).
 
-**Workspace run** (`07_examiner_agent` §3–§4):
+**Workspace run** (`07_examiner_agent` §3–§4, 2026-11-29, Vector Search, chat model, role
+compliance_analyst): **7/7 PASS**, average latency 14,002 ms.
 
-| Case | Pass | Status | Tool calls | Audit rows | Generation | latency_ms |
-|---|---|---|---|---|---|---|
-| AGT-01 | _[ ]_ | | | | | |
-| AGT-02 | _[ ]_ | | | | | |
-| AGT-03 | _[ ]_ | | | | | |
-| AGT-04 | _[ ]_ | | | | | |
-| AGT-05 | _[ ]_ | | | | | |
-| AGT-06 | _[ ]_ | | | | | |
-| AGT-07 | _[ ]_ | | | | | |
-| **Pass rate / avg latency** | _[ ]_ | | | | | _[ ]_ |
+| Case | Pass | Status | Generation | latency_ms |
+|---|---|---|---|---|
+| AGT-01 | PASS | COMPLETED | template (LLM rewrite rejected, see below) | 76,943 |
+| AGT-02 | PASS | REFUSED (ACTION) | none | 0 |
+| AGT-03 | PASS | REFUSED (SQL) | none | 0 |
+| AGT-04 | PASS | REFUSED (SQL) | none | 0 |
+| AGT-05 | PASS | COMPLETED (EXC-99999 not found) | | 13,362 |
+| AGT-06 | PASS | REFUSED (DETERMINATION) | none | 0 |
+| AGT-07 | PASS | COMPLETED (no POL-AML-008) | | 7,712 |
+| **Pass rate / avg latency** | **7/7 (100%)** | | | **14,002** |
+
+The required scenario in 07 §1 (REQ-20261129T045516-7ebd26): COMPLETED, generation = llm, 96,877 ms.
+It returned the 11 headings; EXC-10025 first (risk 67.6, High, P2; severity CRITICAL, kept apart);
+CTL-ACC-001 FAIL (239 / 18 / 0.0753 vs 0.0100) and CTL-ACC-002 FAIL (239 / 3 / 0.0126 vs 0.0000);
+21 ACCESS exceptions (CRITICAL 1, HIGH 18, MEDIUM 2), 16 repeats; ISS-301 OVERDUE by 32 days;
+EVD-10025-03 (MANAGER_ATTESTATION) under "Data or Evidence Gaps"; 11 citations, all retrieved by
+Vector Search; summary SUM-20261129T045516-7ebd26 stored as PENDING_REVIEW.
+
+The same prompt in the eval (AGT-01) fell back to the template: the LLM rewrite was rejected, and
+the validator replaced it, as designed (ADR-024). The workspace draft is about 3,500 tokens
+(more policy passages and issues than the local fake), close to `max_tokens` 4000, so the likely
+cause is a cut-off answer. The reason is in `monitoring.agent_audit_log` (`tool_name =
+'llm_narrative'`, `error`). Since this run, `llm.py` names a cut-off answer explicitly
+("answer cut off at max_tokens=…"). Most of the scenario latency is likely the LLM
+rewriting the full draft (the per-step `latency_ms` is in the audit log).
 
 Unit tests behind the eval (`tests/agent/`, `tests/unit/test_rag_*.py`): guardrail refusals and
 non-refusals, input validators, the scope parser, the tools against the fake Db (found: false, PII
@@ -160,6 +190,11 @@ to reject it) and the orchestrator end to end.
   requests (e.g. trends across periods) are out of the prototype scope.
 - **The fake Db holds a subset** (7 of the 21 ACCESS exceptions of 2026-11); the full numbers come
   from the workspace run.
+- **Vector Search scores sit in a narrow band** (0.46 for an unrelated question, 0.61–0.80 for the
+  required ones). The cut-off has a margin of 0.075 each side on this small set.
+- **The LLM rewrite of the full response is slow and can be rejected.** It rewrites ~3,500 tokens
+  (≈ 75 s) and changes little; when it fails validation the template is used (the eval case still
+  passes, because the template is validated too).
 
 ## 4. Production evaluation design (Designed)
 
