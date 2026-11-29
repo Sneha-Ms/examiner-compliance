@@ -19,6 +19,12 @@ import re
 import sys
 
 sys.path.append(os.path.abspath("../src"))
+# Python imports a module once per session. After a Git pull, forget the old examiner modules,
+# so this run uses the files now on disk (09 restarts Python instead, after its %pip install).
+for module_name in [m for m in sys.modules if m == "examiner" or m.startswith("examiner.")]:
+    del sys.modules[module_name]
+
+from pyspark.errors import PySparkException
 
 from examiner import dashboard
 from examiner import governance as gov
@@ -221,7 +227,9 @@ try:
     with gov.quiet_spark_errors():           # the refusal is expected: no client error log lines
         spark.sql(f"SELECT count(*) FROM {table(cfg, 'silver', 'silver_employee_access')} VERSION AS OF 0").collect()
     print("Time travel on the masked table: allowed in this runtime")
-except Exception as exc:  # noqa: BLE001
+except PySparkException as exc:
+    if "COLUMN_MASKS_FEATURE_NOT_SUPPORTED" not in str(exc):
+        raise                                # any other error is a real failure
     print(f"Time travel on the masked table: refused, as documented -> {str(exc).splitlines()[0][:160]}")
 
 lineage = spark.sql(f"""SELECT lineage_ref FROM {table(cfg, 'gold', 'gold_compliance_evidence')}
@@ -237,10 +245,13 @@ print(f"EVD-10025-01 lineage -> Bronze row {source[0]['access_record_id']} ({sou
 
 evidence_table = table(cfg, "gold", "gold_compliance_evidence")
 current_version = table_version(spark, catalog, "gold.gold_compliance_evidence")
-previous = max(current_version - 1, 0)       # the version before the latest write
-then = spark.sql(f"SELECT count(*) FROM {evidence_table} VERSION AS OF {previous}").first()[0]
-print(f"Time travel on {evidence_table}: version {previous} has {then} rows; version {current_version} "
-      f"(now) has {spark.table(evidence_table).count()} rows  OK")
+# The last data write (04's MERGE). Later versions are metadata only: 08 sets comments and tags again.
+merge_version = spark.sql(f"DESCRIBE HISTORY {evidence_table}").where("operation = 'MERGE'") \
+                     .agg({"version": "max"}).first()[0]
+then = spark.sql(f"SELECT count(*) FROM {evidence_table} VERSION AS OF {merge_version}").first()[0]
+print(f"Time travel on {evidence_table}: version {merge_version} (last MERGE by 04) has {then} rows; "
+      f"version {current_version} (now, after 08's comments and tags) has "
+      f"{spark.table(evidence_table).count()} rows  OK")
 
 # COMMAND ----------
 
@@ -267,7 +278,7 @@ try:
         audit.limit(1).collect()             # run it here, so a refusal is caught inside the block
     display(audit)
     audit_label = "Implemented (system.access.audit)"
-except Exception as exc:  # noqa: BLE001
+except PySparkException as exc:              # not readable here; code errors still fail the cell
     audit_label = "Designed (system.access.audit not readable here)"
     print(f"system.access.audit: {str(exc).splitlines()[0][:160]}")
     print("Designed: in production the Unity Catalog audit system table is the access trail. "
