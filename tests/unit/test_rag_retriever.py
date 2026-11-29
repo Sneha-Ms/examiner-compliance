@@ -81,14 +81,22 @@ def test_doc_filter(tfidf, rag):
 # Vector Search adapter with a fake client (no network)
 # ----------------------------------------------------------------------------
 class FakeIndex:
-    def __init__(self, rows, ready=True):
-        self.rows, self.ready, self.calls, self.synced = rows, ready, [], False
+    """states: the detailed_state returned by each describe() call; the last one repeats.
+    sync() is refused, like the real API, while a sync is running."""
+
+    def __init__(self, rows, ready=True, states=None):
+        default = "ONLINE_NO_PENDING_UPDATE" if ready else "PROVISIONING_INITIAL_SNAPSHOT"
+        self.rows, self.states, self.calls, self.synced = rows, list(states or [default]), [], False
+        self.state = self.states[0]
 
     def describe(self):
-        state = "ONLINE_NO_PENDING_UPDATE" if self.ready else "PROVISIONING_INITIAL_SNAPSHOT"
-        return {"status": {"ready": self.ready, "detailed_state": state}}
+        self.state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
+        return {"status": {"ready": self.state.startswith("ONLINE"), "detailed_state": self.state}}
 
     def sync(self):
+        if self.state != "ONLINE_NO_PENDING_UPDATE":
+            raise RuntimeError("BadRequest: [BAD_REQUEST] Index is not ready to sync yet. "
+                               "Pipeline is in state RUNNING")
         self.synced = True
 
     def similarity_search(self, query_text, columns, filters, num_results):
@@ -179,3 +187,64 @@ def test_fallback_per_query_when_vector_search_fails(chunks):
 def test_tfidf_backend_setting_skips_vector_search(rag, chunks):
     retriever = build_retriever({**rag, "backend": "tfidf"}, chunks, "t", "emb", vs_client=object())
     assert retriever.primary is None and retriever.backend == "tfidf"
+
+
+FAST = {"poll_seconds": 0}
+
+
+def _vs(rag, index, **extra):
+    cfg = {**rag["vector_search"], **FAST, **extra}
+    return VectorSearchRetriever(cfg, "t", "emb", client=FakeClient(index))
+
+
+def test_existing_index_waits_for_running_sync_then_syncs(rag):
+    """Workspace bug: 06 called sync() while the first sync was still RUNNING."""
+    index = FakeIndex([], states=["ONLINE_TRIGGERED_UPDATE", "ONLINE_TRIGGERED_UPDATE",
+                                  "ONLINE_NO_PENDING_UPDATE"])
+    status = _vs(rag, index).setup(create=True, sync=True)
+    assert index.synced and status["detailed_state"] == "ONLINE_NO_PENDING_UPDATE"
+
+
+def test_sync_refused_is_retried(rag):
+    vs = _vs(rag, FakeIndex([]))
+    vs.setup(create=True, sync=False)
+    refused = []
+
+    def flaky_sync():
+        if not refused:
+            refused.append(1)
+            raise RuntimeError("BadRequest: Index is not ready to sync yet. Pipeline is in state RUNNING")
+        vs.index.synced = True
+
+    vs.index.sync = flaky_sync
+    vs.sync_when_idle(vs._deadline())
+    assert refused and vs.index.synced
+
+
+def test_new_index_waits_for_its_first_sync_and_does_not_sync_again(rag):
+    client = FakeClient(None)
+    first = ["PROVISIONING_INITIAL_SNAPSHOT", "ONLINE_TRIGGERED_UPDATE", "ONLINE_NO_PENDING_UPDATE"]
+    client.create_delta_sync_index = lambda **kw: FakeIndex([], states=first)
+    vs = VectorSearchRetriever({**rag["vector_search"], **FAST}, "t", "emb", client=client)
+    status = vs.setup(create=True, sync=True)
+    assert status["detailed_state"] == "ONLINE_NO_PENDING_UPDATE" and not vs.index.synced
+
+
+def test_notebook07_connects_while_a_sync_runs(rag):
+    """create=False, sync=False: an ONLINE index is queryable even while it updates."""
+    index = FakeIndex([], states=["ONLINE_TRIGGERED_UPDATE"])
+    status = _vs(rag, index).setup(create=False, sync=False)
+    assert status["detailed_state"] == "ONLINE_TRIGGERED_UPDATE" and not index.synced
+
+
+def test_failed_pipeline_falls_back_to_tfidf(rag, chunks):
+    cfg = {**rag, "backend": "vector_search", "vector_search": {**rag["vector_search"], **FAST}}
+    index = FakeIndex([], states=["ONLINE_PIPELINE_FAILED"])
+    retriever = build_retriever(cfg, chunks, "t", "emb", vs_client=FakeClient(index))
+    assert retriever.primary is None and "ONLINE_PIPELINE_FAILED" in retriever.reason
+
+
+def test_sync_waits_no_longer_than_the_timebox(rag):
+    index = FakeIndex([], states=["ONLINE_TRIGGERED_UPDATE"])   # never finishes
+    with pytest.raises(TimeoutError):
+        _vs(rag, index, ready_timeout_minutes=0).setup(create=True, sync=True)

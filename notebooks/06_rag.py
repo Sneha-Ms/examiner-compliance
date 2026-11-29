@@ -80,8 +80,9 @@ display(spark.sql(f"""
 # COMMAND ----------
 
 # MAGIC %md ## 2. Retriever: Vector Search (timeboxed) or the TF-IDF fallback
-# MAGIC First run: creating the endpoint and the index can take several minutes. The cell stops waiting
-# MAGIC after `ready_timeout_minutes` (20) and continues with TF-IDF.
+# MAGIC First run: creating the endpoint and the index can take several minutes. The cell waits until the
+# MAGIC index is ONLINE and no sync is running, then syncs (rerun) or uses the first sync (new index).
+# MAGIC It stops waiting after `ready_timeout_minutes` (20) and continues with TF-IDF.
 
 # COMMAND ----------
 

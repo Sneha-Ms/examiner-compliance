@@ -192,6 +192,11 @@ new ADR and mark the old one "Superseded by ADR-xxx".
 - **Consequence:** The demo works with or without Vector Search; the label is Implemented (Vector
   Search) or Simulated (TF-IDF). The rest of the code (answer, agent, eval) does not change.
   Superseded detail: the BM25 fallback of ADR-010 (already replaced by ADR-015).
+- **Amendment (2026-11-28, first workspace run):** an index can be ONLINE (queryable) while a sync
+  still runs, and the API refuses a new sync then ("Index is not ready to sync yet. Pipeline is in
+  state RUNNING"). Setup now waits for `ONLINE_NO_PENDING_UPDATE` before it syncs, retries a refused
+  sync until the timeout, and does not sync a new index (its first sync starts by itself). A
+  `…FAILED` state is checked first, so `ONLINE_PIPELINE_FAILED` is no longer taken as ready.
 
 ### ADR-022 — min_score calibration
 - **Context:** "Not found in approved documents" needs a score cut-off. Scores are on different

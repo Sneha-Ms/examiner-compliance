@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 
 HIT_COLUMNS = ["chunk_id", "doc_id", "title", "version", "section", "section_heading",
                "access_classification", "effective_date", "chunk_text"]
+IDLE_STATE = "ONLINE_NO_PENDING_UPDATE"   # queryable and no sync running
 
 
 class Retriever:
@@ -108,13 +109,16 @@ class VectorSearchRetriever(Retriever):
                 raise TimeoutError(f"Endpoint {self.endpoint} is {state} (not ONLINE)")
             time.sleep(self.cfg["poll_seconds"])
 
-    def ensure_index(self, create: bool = True) -> None:
-        """Get the index; create the Delta Sync index (managed embeddings) if it does not exist."""
+    def ensure_index(self, create: bool = True) -> bool:
+        """Get the index; create the Delta Sync index (managed embeddings) if it does not exist.
+
+        Returns True when the index was created now. A new index starts its first sync by itself.
+        """
         existing = [i["name"] for i in
                     self.client.list_indexes(name=self.endpoint).get("vector_indexes", [])]
         if self.index_name in existing:
             self.index = self.client.get_index(endpoint_name=self.endpoint, index_name=self.index_name)
-            return
+            return False
         if not create:
             raise LookupError(f"Index {self.index_name} does not exist")
         log.info("Creating Delta Sync index %s", self.index_name)
@@ -128,33 +132,55 @@ class VectorSearchRetriever(Retriever):
             embedding_model_endpoint_name=self.embedding_model,
             columns_to_sync=HIT_COLUMNS,                        # only what search() returns
         )
+        return True
 
-    def wait_until_ready(self, deadline: float) -> dict:
-        """Poll the index status until it is ready (ONLINE...) or the deadline passes."""
+    def wait_until_ready(self, deadline: float, idle: bool = False) -> dict:
+        """Poll the index status until it can be queried, or the deadline passes.
+
+        idle=True also waits until no sync is running (ONLINE_NO_PENDING_UPDATE). An index
+        can be ONLINE (queryable) while a sync still runs; a new sync is refused in that state.
+        """
         while True:
             status = self.index.describe().get("status", {})
             state = status.get("detailed_state", "UNKNOWN")
-            if status.get("ready") or state.startswith("ONLINE"):
+            if "FAIL" in state.upper():          # check first: ONLINE_PIPELINE_FAILED is not ready
+                raise RuntimeError(f"Index {self.index_name} is {state}: {status.get('message', '')}")
+            online = bool(status.get("ready")) or state.startswith("ONLINE")
+            if online and (not idle or state == IDLE_STATE):
                 return status
-            if "FAIL" in state.upper() or time.time() > deadline:
+            if time.time() > deadline:
                 raise TimeoutError(f"Index {self.index_name} is {state}: {status.get('message', '')}")
             time.sleep(self.cfg["poll_seconds"])
 
-    def setup(self, create: bool = True, sync: bool = True) -> dict:
-        """Endpoint ONLINE -> index exists -> index ready -> sync. Returns the index status.
+    def sync_when_idle(self, deadline: float) -> None:
+        """Start a TRIGGERED sync. If a sync is still running, wait and try again (until the deadline)."""
+        while True:
+            self.wait_until_ready(deadline, idle=True)
+            try:
+                self.index.sync()
+                return
+            except Exception as exc:  # noqa: BLE001 — only "not ready to sync" is retried
+                if "not ready to sync" not in str(exc).lower() or time.time() > deadline:
+                    raise
+                log.info("Index busy, retrying sync: %s", exc)
+                time.sleep(self.cfg["poll_seconds"])
 
-        create=False (notebook 07) only connects: it never creates an endpoint or an index.
+    def setup(self, create: bool = True, sync: bool = True) -> dict:
+        """Endpoint ONLINE -> index exists -> first sync done -> sync. Returns the index status.
+
+        - A new index: its first sync starts by itself, so wait for it (idle); no extra sync.
+        - An existing index (rerun): sync once to pick up policy_chunks changes, then wait (idle).
+        - create=False (notebook 07) only connects: no endpoint or index creation, no sync.
         Raises on timeout or error; the caller falls back to TF-IDF.
         """
         deadline = self._deadline()
         if create:
             self.ensure_endpoint(deadline)
-        self.ensure_index(create=create)
-        status = self.wait_until_ready(deadline)
-        if sync:
-            self.index.sync()  # TRIGGERED pipeline: pick up the latest policy_chunks changes
-            status = self.wait_until_ready(deadline)
-        return status
+        created = self.ensure_index(create=create)
+        if sync and not created:
+            self.sync_when_idle(deadline)
+        # 06 waits until the sync has finished, so the eval sees every chunk; 07 only needs ONLINE.
+        return self.wait_until_ready(deadline, idle=created or sync)
 
     # --- query ---------------------------------------------------------------
     def search(self, query, allowed_classifications, top_k, doc_id=None):
