@@ -1,0 +1,49 @@
+# rag.yml — policy retrieval (RAG) settings (ADR-010, ADR-015, ADR-021…ADR-023).
+#
+# Flow: policies (Volume) -> one chunk per "##" section -> serving.policy_chunks (CDF on)
+#       -> retriever (Vector Search, or TF-IDF fallback) -> drop hits below min_score
+#       -> nothing left: "Not found in approved documents." (no LLM call)
+#       -> else: chat model (temperature 0) answers only from the passages, with citations
+#       -> citations checked; if a check fails or the LLM is unavailable: extractive template.
+
+# Which retriever to try first. "tfidf" skips Vector Search completely.
+backend: vector_search        # vector_search | tfidf
+# If Vector Search is not ready or fails, log it and use TF-IDF (label: Simulated).
+auto_fallback: true
+
+vector_search:
+  endpoint_name: examiner-vs                       # Free Edition: one endpoint only, reused
+  endpoint_type: STANDARD
+  index_name: "{catalog}.serving.policy_chunks_index"
+  pipeline_type: TRIGGERED                         # sync on demand, no continuous pipeline
+  ready_timeout_minutes: 20                        # timebox
+  poll_seconds: 20
+  top_k: 5
+  # Calibrated in 06_rag §5 (ADR-022). Provisional until the workspace run prints the scores.
+  min_score: 0.55
+
+tfidf:
+  top_k: 5
+  ngram_max: 2                                     # word unigrams + bigrams
+  # Calibrated on the 8 policy files (ADR-022): lowest positive top-1 = 0.155 (RAG-03),
+  # out-of-scope top-1 = 0.000. Rule: midpoint of the gap -> 0.08 (margin 0.075 each side).
+  min_score: 0.08
+
+answer:
+  temperature: 0
+  max_tokens: 600
+  template_passages: 2          # extractive fallback: the 2 best passages
+  template_sentences: 3         # sentences taken from each passage
+  not_found_text: "Not found in approved documents."
+
+# Role -> access classifications the role may retrieve (POL-PRV-004 §2, ADR-023).
+# Unknown roles are rejected (fail closed).
+roles:
+  compliance_analyst: [PUBLIC, INTERNAL]
+  compliance_manager: [PUBLIC, INTERNAL, CONFIDENTIAL]
+  aml_investigator: [PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED]
+
+# RAG evaluation pass rules (src/examiner/rag/evaluation.py).
+eval:
+  min_citation_accuracy: 0.5
+  min_groundedness: 0.75

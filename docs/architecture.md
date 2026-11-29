@@ -84,14 +84,25 @@ Model training runs inside 05_risk_scoring in the prototype; production = separa
   exception IDs) with validation, calls tools in a fixed order, then the LLM writes the
   narrative **only from tool outputs**.
 - **Tools:** six Python functions in `src/examiner/agent/tools.py`. Each one runs a
-  **parameterized, pre-written** query on gold/serving views. Inputs are validated with regex
-  (`^EXC-\d{5}$`, `^CTL-[A-Z]{3}-\d{3}$`, `^\d{4}-\d{2}$`).
+  **parameterized, pre-written** SELECT on gold / ml / silver issue tables (or the policy retriever),
+  through `Db.query(sql, params)` with named markers (ADR-025). Inputs are validated with regex
+  (`^EXC-\d{5}$`, `^CTL-[A-Z]{3}-\d{3}$`, `^ISS-\d{3}$`, `^\d{4}-\d{2}$`). `run_control_test` returns
+  the stored latest result; it never re-runs the engine (ADR-026).
 - **Guardrails:** tool allowlist; reject inputs that contain SQL keywords or `;`; refuse
   action verbs (close, approve, delete, file, submit); PII masked in tool outputs; every
   statement tagged FACT / MODEL OUTPUT / RECOMMENDATION; "Human Review Required: YES" always.
 - **Audit:** every prompt, tool call, input, output hash, latency and timestamp → `monitoring.agent_audit_log`.
-- **LLM:** Databricks Foundation Model API (pay-per-token) if available in Free Edition
-  (verify in Serving UI). Fallback: template renderer (no LLM), the same structure. See ADR-009.
+- **LLM:** Databricks Foundation Model API, pay-per-token `databricks-meta-llama-3-3-70b-instruct`
+  (available in Free Edition), temperature 0. It only rewrites the template's wording; the rewrite
+  must pass the same validator (ADR-024). Fallback: the template (same structure). See ADR-009.
+- **RAG (06):** policy sections → `serving.policy_chunks` (CDF) → Vector Search Delta Sync index
+  (endpoint `examiner-vs`, managed embeddings) or the TF-IDF fallback (ADR-021) → role filter
+  (ADR-023) → `min_score` (ADR-022) → cited answer or "Not found in approved documents."
+- **RAG production design (REQ-A08, Designed):** the same index on a Standard endpoint per
+  environment; the RAG chain and the agent packaged as one MLflow ResponsesAgent and served on
+  Model Serving; AI Gateway on the chat endpoint (rate limits, PII and safety guardrails, inference
+  tables for payload logging, usage tracking); Mosaic AI Agent Evaluation with the eval sets of
+  `docs/evaluation.md` as the regression gate in CI; the role filter mapped from UC groups.
 - **Production design:** package as an MLflow ChatAgent / ResponsesAgent, deploy on
   Model Serving, put AI Gateway in front (rate limits, guardrails, payload logging,
   usage tracking), evaluate with Mosaic AI Agent Evaluation, run as a service principal with read-only grants.

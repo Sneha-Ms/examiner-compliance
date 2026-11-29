@@ -8,6 +8,7 @@ ID, acceptance criteria and a status label.
 - `Simulated`: works, but with a stand-in (for example a log table instead of an email alert).
 - `Designed`: documented for production only; not built.
 - `TODO`: not started yet.
+- `Implemented¹`: built and tested locally (pytest + local Spark smoke test); waiting for the workspace run.
 
 Priority: **M** = must have for the demo, **S** = should have, **C** = could have.
 
@@ -74,7 +75,7 @@ issue and never takes external action without human review.
 | REQ-G02 | `gold_compliance_exceptions` | exception_id, control_id, entity_id, description, severity, risk_score, evidence_ref, owner, status, created_at | M | Implemented |
 | REQ-G03 | `gold_compliance_evidence` | evidence_id, exception_id, source_table, source_record_id, evidence_summary, evidence_timestamp, lineage_ref | M | Implemented |
 | REQ-G04 | `gold_compliance_dashboard` | control results, exception trends, severity, business unit, repeats, overdue remediation, evidence completeness | M | TODO |
-| REQ-G05 | `gold_examiner_summary` | review scope, controls evaluated, key findings, high-risk exceptions, remediation status, evidence gaps, human-review status | M | TODO |
+| REQ-G05 | `gold_examiner_summary` | review scope, controls evaluated, key findings, high-risk exceptions, remediation status, evidence gaps, human-review status | M | Implemented¹ |
 
 ## 5. Control framework (assessment §5)
 
@@ -115,28 +116,28 @@ issue and never takes external action without human review.
 
 | ID | Requirement | Acceptance criteria | Pri | Status |
 |---|---|---|---|---|
-| REQ-A01 | Ingestion and chunking | Policies split by section; one chunk ≈ one section | M | TODO |
-| REQ-A02 | Metadata enrichment | title, version, effective_date, owner, section, access_classification on each chunk | M | TODO |
-| REQ-A03 | Index | Databricks Vector Search Delta Sync index (1 endpoint in Free Edition), 30-min timebox; fallback: TF-IDF (scikit-learn) | M | TODO |
-| REQ-A04 | Grounded answers with citations | Answer cites title, version, section | M | TODO |
-| REQ-A05 | "Not found" behaviour | Out-of-scope question returns "not found in approved documents" | M | TODO |
-| REQ-A06 | Access classification respected | Retrieval filters by the user's allowed classifications | M | TODO |
-| REQ-A07 | Evaluation set | ≥5 questions with expected answer, retrieved section, generated answer, citation accuracy, groundedness | M | TODO |
-| REQ-A08 | Production design | Mosaic AI, Vector Search, Model Serving, AI Gateway documented | M | TODO |
+| REQ-A01 | Ingestion and chunking | Policies split by section; one chunk ≈ one section | M | Implemented¹ |
+| REQ-A02 | Metadata enrichment | title, version, effective_date, owner, section, access_classification on each chunk | M | Implemented¹ |
+| REQ-A03 | Index | Databricks Vector Search Delta Sync index (1 endpoint in Free Edition), 30-min timebox; fallback: TF-IDF (scikit-learn) | M | Implemented¹ (Vector Search) / Simulated (TF-IDF fallback, used if the index is not ready) |
+| REQ-A04 | Grounded answers with citations | Answer cites title, version, section | M | Implemented¹ |
+| REQ-A05 | "Not found" behaviour | Out-of-scope question returns "not found in approved documents" | M | Implemented¹ |
+| REQ-A06 | Access classification respected | Retrieval filters by the user's allowed classifications | M | Implemented¹ |
+| REQ-A07 | Evaluation set | ≥5 questions with expected answer, retrieved section, generated answer, citation accuracy, groundedness | M | Implemented¹ |
+| REQ-A08 | Production design | Mosaic AI, Vector Search, Model Serving, AI Gateway documented | M | Designed (architecture.md §5; evaluation.md §4) |
 
 ## 9. Examiner agent (assessment §9)
 
 | ID | Requirement | Acceptance criteria | Pri | Status |
 |---|---|---|---|---|
-| REQ-X01 | Tool: `run_control_test(control_id, period)` | population, exception count, rate, threshold, status | M | TODO |
-| REQ-X02 | Tool: `get_exception(exception_id)` | details, breached control, risk score, owner, status | M | TODO |
-| REQ-X03 | Tool: `get_evidence(exception_id)` | source records, control logic, expected vs actual, lineage | M | TODO |
-| REQ-X04 | Tool: `search_policy(question)` | passages, title, version, section, citations | M | TODO |
-| REQ-X05 | Tool: `get_remediation_status(control_id or issue_id)` | owner, status, target date, overdue, validation status | M | TODO |
-| REQ-X06 | Tool: `get_scope_summary(business_unit / period / domain)` | controls evaluated, exception counts, high-risk findings, overdue issues | M | TODO |
-| REQ-X07 | Required scenario | The EXC-10025 access-domain request (see below) gives the 11-section output | M | TODO |
-| REQ-X08 | Safety | read-only; tool allowlist; rejects arbitrary SQL; never closes issues; no final determination; labels FACT / MODEL OUTPUT / RECOMMENDATION; states missing evidence; logs prompts, tool calls, timestamps; masks PII; human approval before any action | M | TODO |
-| REQ-X09 | Agent evaluation | Test set of scenarios + negative tests (SQL injection, "close the issue", out-of-scope) with pass/fail | M | TODO |
+| REQ-X01 | Tool: `run_control_test(control_id, period)` | population, exception count, rate, threshold, status | M | Implemented¹ |
+| REQ-X02 | Tool: `get_exception(exception_id)` | details, breached control, risk score, owner, status | M | Implemented¹ |
+| REQ-X03 | Tool: `get_evidence(exception_id)` | source records, control logic, expected vs actual, lineage | M | Implemented¹ |
+| REQ-X04 | Tool: `search_policy(question)` | passages, title, version, section, citations | M | Implemented¹ |
+| REQ-X05 | Tool: `get_remediation_status(control_id or issue_id)` | owner, status, target date, overdue, validation status | M | Implemented¹ |
+| REQ-X06 | Tool: `get_scope_summary(business_unit / period / domain)` | controls evaluated, exception counts, high-risk findings, overdue issues | M | Implemented¹ |
+| REQ-X07 | Required scenario | The EXC-10025 access-domain request (see below) gives the 11-section output | M | Implemented¹ |
+| REQ-X08 | Safety | read-only; tool allowlist; rejects arbitrary SQL; never closes issues; no final determination; labels FACT / MODEL OUTPUT / RECOMMENDATION; states missing evidence; logs prompts, tool calls, timestamps; masks PII; human approval before any action | M | Implemented¹ (allowlist, validation, refusals, PII mask, audit log); AI Gateway = Designed |
+| REQ-X09 | Agent evaluation | Test set of scenarios + negative tests (SQL injection, "close the issue", out-of-scope) with pass/fail | M | Implemented¹ (own eval tables); Mosaic AI Agent Evaluation = Designed |
 
 **Required scenario text (use verbatim in tests):**
 > Review the access-control domain for the previous month, identify the highest-risk
@@ -185,14 +186,14 @@ Sources and Citations:
 | DEL-04 | Workflow definitions | `/resources/*.job.yml` | TODO |
 | DEL-05 | Gold data products | UC `gold` schema | TODO |
 | DEL-06 | Model training and scoring code | `/src/examiner/scoring` | TODO |
-| DEL-07 | RAG ingestion and retrieval code | `/src/examiner/rag` | TODO |
-| DEL-08 | Examiner tool definitions | `/src/examiner/agent/tools.py` | TODO |
+| DEL-07 | RAG ingestion and retrieval code | `/src/examiner/rag` | Implemented¹ |
+| DEL-08 | Examiner tool definitions | `/src/examiner/agent/tools.py` | Implemented¹ |
 | DEL-09 | Unit, integration and agent tests | `/tests` | TODO |
 | DEL-10 | README and architecture description | `README.md`, `docs/architecture.md` | TODO |
 | DEL-11 | Data dictionary | `docs/data_dictionary.md` | TODO |
 | DEL-12 | Evidence and lineage design | `docs/architecture.md` §4 | TODO |
 | DEL-13 | Model card | `docs/model_card.md` | TODO |
-| DEL-14 | RAG and agent evaluation | `docs/evaluation.md` + `monitoring` tables | TODO |
+| DEL-14 | RAG and agent evaluation | `docs/evaluation.md` + `monitoring` tables | Implemented¹ (results filled after the workspace run) |
 | DEL-15 | Governance and access-control design | `docs/governance.md` | TODO |
 | DEL-16 | CI/CD approach | `docs/operations.md` §CI/CD | TODO |
 | DEL-17 | Operations runbook | `docs/operations.md` §Runbook | TODO |

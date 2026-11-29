@@ -1,0 +1,39 @@
+# agent.yml — Examiner agent settings (ADR-008, ADR-009, ADR-025, ADR-026).
+# The agent is read-only decision support. It never closes, approves or files anything.
+
+orchestrator_version: "1.0.0"
+
+# Identity written to the audit log for the agent itself (a service principal in production).
+agent_identity: examiner_agent
+
+# Scope parsing: phrases in the prompt -> control domain (first match wins).
+domain_phrases:
+  ACCESS: ["access-control domain", "access control domain", "access domain", "access controls",
+           "access-control", "access control"]
+  AML: ["aml domain", "aml controls", "transaction monitoring domain", "transaction monitoring controls"]
+  REPORTING: ["reporting domain", "regulatory reporting domain", "regulatory reporting controls"]
+  PRIVACY: ["privacy domain", "privacy controls"]
+domains: [AML, ACCESS, REPORTING, PRIVACY]
+business_units: [Treasury Ops, Retail Banking, Wealth, Technology, Compliance]
+
+# Fixed plan sizes.
+top_exceptions: 5            # highest-risk exceptions listed (by risk_score)
+# Passages kept per policy search. Control search = "<control name> requirements" in the
+# control's policy; exception search = the failed sub-rules in words (e.g. "terminated with access").
+policy_hits:
+  control: 1
+  exception: 2
+  standard: 2
+# Searches always added to the policy step (besides each control's own policy).
+standard_policy_questions:
+  - "What is the escalation process for a critical exception?"
+  - "Which named reviewer approval and prohibited automated actions apply to AI findings?"
+# Added only when the scope has an overdue issue / an evidence GAP row.
+overdue_policy_question: "What must the owner do when remediation of an issue is overdue?"
+gap_policy_question: "What must an AI summary say when expected evidence is missing?"
+
+# Optional LLM narrative (the model comes from environment.yml models.chat).
+llm:
+  enabled: true
+  temperature: 0
+  max_tokens: 4000             # the full 11-section draft is ~2,000 tokens

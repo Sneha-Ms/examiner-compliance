@@ -237,8 +237,19 @@ avg_evidence_completeness, prev_period_exception_count, trend_delta`
 `summary_id, request_id, requested_by, review_scope (JSON), controls_evaluated,
 key_findings, high_risk_exceptions, evidence_summary, applicable_policies,
 remediation_status, evidence_gaps, recommended_follow_up, human_review_status
-(PENDING_REVIEW / APPROVED / REJECTED), reviewer, reviewed_at, citations,
-model_version, generated_at, full_response_text`
+(PENDING_REVIEW / APPROVED / REJECTED), reviewer, reviewed_at, review_comment, citations,
+model_version, generation, generated_at, full_response_text`
+
+| Column | Notes |
+|---|---|
+| summary_id | `SUM-<yyyymmddThhmmss>-<6 hex>` = the request ID with `SUM-` instead of `REQ-` |
+| review_scope | JSON: domain, period (+ how it was derived), business unit, requested IDs, role, allowed classifications |
+| controls_evaluated … recommended_follow_up | The text of the matching response section (bullets with tags) |
+| human_review_status | Written as `PENDING_REVIEW` by the agent (insert-only MERGE); only `record_human_review()` sets APPROVED / REJECTED |
+| reviewer, reviewed_at, review_comment | Set by the human reviewer (NULL until then) |
+| citations | ARRAY of `<doc_id> v<version> §<section>` |
+| model_version | `orchestrator-1.0.0 + template` or `orchestrator-1.0.0 + <chat model>` |
+| generation | `template` or `llm` (an LLM rewrite that fails validation is replaced by the template) |
 
 ---
 
@@ -250,11 +261,11 @@ model_version, generated_at, full_response_text`
 | ml.exception_training_set | Historical exceptions + `review_outcome` label (CONFIRMED / DISMISSED). Columns: training_record_id, control_id, control_domain, severity, severity_num, impact_amount_cad, control_criticality_num, repeat_count_12m, age_days, bu_open_exceptions, evidence_completeness, days_overdue, detection_confidence, review_outcome, reviewed_by, review_date. Written by `01_generate_data` |
 | ml.exception_risk_scores | exception_id, period, control_id, control_domain, severity, rule_score, ml_probability, risk_score, risk_band, top_risk_factors (ARRAY, e.g. `severity: 20.0`), recommended_priority (P1–P4), model_or_rule_version (`rules-1.0.0 + model-v<n>`), scoring_timestamp, human_review_required (always TRUE). MERGE on exception_id |
 | ml.exception_risk_model | UC registered model (alias `champion`) |
-| serving.policy_chunks | chunk_id, doc_id, title, version, effective_date, owner, section, access_classification, chunk_text |
-| serving.policy_chunks_index | Vector Search Delta Sync index on policy_chunks |
-| monitoring.agent_audit_log | request_id, user, prompt, tool_name, tool_input, tool_output_hash, latency_ms, status, timestamp |
-| monitoring.rag_eval_results | question, expected_answer, retrieved_sections, generated_answer, citation_accuracy, groundedness, run_id |
-| monitoring.agent_eval_results | case_id, scenario, expected_behaviour, actual, pass_fail, run_id |
+| serving.policy_chunks | One row per policy `##` section (59 rows from 8 files). chunk_id (`<doc_id>-§<section>`, e.g. `POL-REM-005-§6`, primary key), doc_id, title, version, effective_date (DATE), owner, section, section_heading, access_classification, related_controls (ARRAY), chunk_text (starts with `<title> — §<section> <heading>`), source_file, chunk_hash (SHA-256 of the content columns), ingested_at. Change Data Feed on. MERGE on chunk_id: update only when chunk_hash changes; sections removed from a file are deleted |
+| serving.policy_chunks_index | Vector Search Delta Sync index on policy_chunks (endpoint `examiner-vs`, managed embeddings `databricks-gte-large-en`, TRIGGERED, primary key chunk_id, embedding column chunk_text) |
+| monitoring.agent_audit_log | request_id, step_no, user_name, role, prompt (emails masked), tool_name (`request`, the 6 tools, `guardrail`, `llm_narrative`, `response`, `record_human_review`), tool_input (JSON), tool_output_hash (SHA-256 of the output JSON), latency_ms, status (RECEIVED / OK / NOT_FOUND / INVALID_INPUT / ERROR / REFUSED / REJECTED / COMPLETED / APPROVED / REJECTED), error, event_timestamp. Append-only |
+| monitoring.rag_eval_results | run_id, case_id, case_type (positive / out_of_scope / restricted), question, role, expected_answer, expected_sections, retrieved_sections, top_scores, generated_answer, citations, retrieval_hit, citation_accuracy, groundedness, backend, generation, fallback_reason, min_score, latency_ms, pass_fail, evaluated_at. Append-only |
+| monitoring.agent_eval_results | run_id, case_id, case_type (scenario / refuse / not_found / restricted), scenario (prompt), role, expected_behaviour, actual (JSON), checks (JSON: check -> true/false), pass_fail, request_id, latency_ms, generation, evaluated_at. Append-only |
 | monitoring.pipeline_runs | run_id, step, status, rows_in, rows_out, started_at, ended_at, error. Control steps: `control:<control_id>:<period>`; skipped controls have status SKIPPED and the reason in `error` |
 | monitoring.notifications | Simulated alerts, one per CRITICAL exception: notification_id (`NTF-<exception_id>`), exception_id, control_id, period, severity, channel, recipient (control owner), message, delivery_status (`SIMULATED`), created_at. Insert-only MERGE |
 

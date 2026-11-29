@@ -171,3 +171,110 @@ new ADR and mark the old one "Superseded by ADR-xxx".
 - **Consequence:** Reruns give the same scores (deterministic training, seed 42), with a new model
   version number. Production: separate training job, validator-approved alias change (model card §10).
 
+
+### ADR-021 — Retriever abstraction and TF-IDF fallback
+- **Context:** Free Edition has one Vector Search endpoint, and provisioning can be slow or fail.
+  Vector Search setup is timeboxed to 30 minutes. ADR-015 chose TF-IDF as the fallback.
+- **Decision:**
+  - One interface: `search(query, allowed_classifications, top_k, doc_id) -> (hits, backend)`.
+    Two implementations: `VectorSearchRetriever` (Delta Sync index on `serving.policy_chunks`, managed
+    embeddings `models.embedding`, TRIGGERED pipeline, endpoint `examiner-vs` reused if it exists) and
+    `TfidfRetriever` (scikit-learn, word 1–2 grams, English stop words, cosine similarity).
+  - `FallbackRetriever` wraps them. Setup (06): endpoint ONLINE → index exists → index ready → sync,
+    polled every 20 s with a 20-minute timeout. On a timeout or any error it logs the reason in
+    `monitoring.pipeline_runs` (status `FALLBACK`) and uses TF-IDF. A query-time error also falls back,
+    for that query only. Every answer and eval row records the backend that served it.
+  - The classification filter is part of the search in both backends (Vector Search `filters`;
+    TF-IDF skips the chunk before scoring). A second check drops any hit outside the role.
+  - 07 only connects to the index (no create, no sync). TF-IDF in 07 is built from the same
+    `serving.policy_chunks` table, so both notebooks use the same chunks.
+  - The index syncs only the columns that `search()` returns (`columns_to_sync`).
+- **Consequence:** The demo works with or without Vector Search; the label is Implemented (Vector
+  Search) or Simulated (TF-IDF). The rest of the code (answer, agent, eval) does not change.
+  Superseded detail: the BM25 fallback of ADR-010 (already replaced by ADR-015).
+
+### ADR-022 — min_score calibration
+- **Context:** "Not found in approved documents" needs a score cut-off. Scores are on different
+  scales per backend (TF-IDF cosine vs. Vector Search similarity).
+- **Decision:**
+  - One cut-off per backend in `rag.yml` (`tfidf.min_score`, `vector_search.min_score`).
+  - Rule: the midpoint between the highest top-1 score of the out-of-scope question and the lowest
+    top-1 score of the 5 required questions. `06_rag` §4 prints the top-5 scores and the suggestion.
+  - TF-IDF (8 policy files, 2026-11-28): lowest positive top-1 = 0.155 (RAG-03 "transaction approval
+    and release"), out-of-scope top-1 = 0.000 → **0.08** (margin 0.075 each side).
+  - A higher cut-off (0.12) would remove more weak secondary passages (template citation accuracy
+    0.8 instead of 0.6) but would leave only 0.035 below the weakest positive. We keep the midpoint:
+    a missed policy is worse than an extra cited passage that a reviewer can ignore.
+  - Vector Search: provisional 0.55 until the workspace run prints the scores; then set the midpoint.
+- **Consequence:** Simple, explainable, the same rule for both backends. Limitation: TF-IDF cannot
+  separate near-domain questions (e.g. "parental leave policy for employees" scores 0.19). The LLM's
+  `NOT_FOUND` instruction is the second layer; semantic search should separate them better.
+
+### ADR-023 — Role to access-classification mapping
+- **Context:** POL-PRV-004 §2: analysts see PUBLIC and INTERNAL, managers also CONFIDENTIAL,
+  RESTRICTED only the AML investigations role. Free Edition has no real groups (REQ-V03).
+- **Decision:** `rag.yml → roles`: `compliance_analyst` = PUBLIC, INTERNAL; `compliance_manager` =
+  + CONFIDENTIAL; `aml_investigator` = + RESTRICTED (cumulative). An unknown role is rejected (fail
+  closed). The role is a parameter of every search (notebook widget). POL-AML-008 (RESTRICTED) exists
+  only to prove the filter: tests and evals check that an analyst never retrieves it, and that an
+  investigator does (positive control).
+- **Consequence:** Simulated identity. Production: map the role from the caller's Unity Catalog group
+  (or the serving endpoint's identity), and keep the filter inside the index query.
+
+### ADR-024 — LLM output validation and template fallback
+- **Context:** An LLM can cite a section it did not get, drop a citation or write a determination.
+- **Decision:**
+  - The chat model is called through `mlflow.deployments.get_deploy_client("databricks")` at
+    temperature 0 (`src/examiner/llm.py`), passed into the code as a plain function (fake in tests).
+  - RAG answer: no hit above `min_score` → "Not found in approved documents." with no LLM call. Else
+    the LLM answers only from the passages and cites `[<doc_id> v<version> §<section>]`, or replies
+    `NOT_FOUND`. Every bracket that names a policy must parse and be one of the retrieved passages, and
+    there must be at least one. Otherwise, or if the call fails, the extractive template answer is used
+    (the 2 best passages, 3 sentences each, every sentence cited). `generation = llm | template | none`.
+  - Agent narrative: the LLM may only reword the template response. Its text must pass the same
+    validator as the template: the 11 headings in order, a tag on every bullet, valid citations, no
+    forbidden wording, no email, no new IDs and no dropped IDs. Then code sets the Human Review section.
+    A rejected rewrite is audited (`llm_narrative`, `REJECTED`) and the template is used.
+- **Consequence:** An LLM failure can make the text less fluent, never wrong or unsafe. The eval
+  records which path produced each answer.
+
+### ADR-025 — Agent data access: Db interface, fixed SELECTs, named parameters
+- **Context:** REQ-X08 requires read-only tools that reject arbitrary SQL.
+- **Decision:** Tools depend on a small `Db.query(sql, params) -> list[dict]` interface. `SparkDb`
+  calls `spark.sql(sql, args=params)` with named markers (`:exception_id`). The 11 statements are
+  constants in `tools.py`; only the catalog (from config, checked as an identifier), a fixed optional
+  business-unit clause and the LIMIT from `agent.yml` are part of the text. `query()` refuses anything
+  that is not one SELECT. Inputs are validated by regex before any query. Tests use a fake Db
+  (SQLite in memory) that runs the same SQL, so the real statements are tested locally.
+- **Consequence:** No user value is ever formatted into SQL (a test checks every recorded query).
+  Production: the agent runs as a service principal with SELECT-only grants on gold / silver views.
+
+### ADR-026 — run_control_test is read-only
+- **Context:** REQ-X01 names a tool `run_control_test(control_id, period)`. Re-running a control would
+  write Gold tables (test results, exceptions, evidence, notifications).
+- **Decision:** The agent tool returns the latest **stored** result (`is_latest = TRUE`) for the control
+  and period. It never re-runs the engine and never writes. Only notebook 04 (the engine, a scheduled job
+  task) writes test results. The docstring says this.
+- **Consequence:** The agent stays read-only and reproducible (the answer cites `test_run_id`). To get
+  a fresh result, a human reruns 04 with the `period` parameter (REQ-C09).
+
+### ADR-027 — Examiner response format and plan details
+- **Decision:**
+  - The response always has the 11 headings of specs §9, in order. Every bullet is tagged `[FACT]`,
+    `[MODEL OUTPUT]` (risk score, band, priority, p_confirm) or `[RECOMMENDATION]`. Severity (rule result)
+    and risk band (model output) are reported separately.
+  - Every GAP row in scope is listed under "Data or Evidence Gaps"; so are IDs that were not found and
+    tool calls that failed. An unknown ID is stated as not found; nothing is invented.
+  - "Human Review Required: YES …" is written by code after any LLM step. Each completed request writes
+    one `gold_examiner_summary` row with `human_review_status = PENDING_REVIEW`.
+  - `record_human_review(summary_id, reviewer, decision, comment)` is not an agent tool (not in the
+    allowlist). It updates only the review fields of one PENDING_REVIEW summary and is audited.
+    Approving a summary does not close or change any issue or exception.
+  - Policy searches: each control's policy ("<control name> requirements", filtered to the referenced
+    document), each requested exception's failed sub-rules in words, critical escalation, human review,
+    and (when present) overdue remediation and evidence gaps. A request with no domain and no ID is a
+    policy question: only `search_policy(prompt)` runs.
+  - A business unit is parsed only when it is named as one ("Wealth business unit"), so "compliance
+    exceptions" does not select the Compliance BU.
+- **Consequence:** The output is predictable and testable. Recommendations come from fixed rules
+  (escalation, revised plan, missing evidence), not from the LLM.
