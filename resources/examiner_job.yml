@@ -78,13 +78,14 @@ resources:
           notebook_task:
             notebook_path: ../notebooks/09_tests.py
 
-# AI/BI dashboards (after you export them from the UI into resources/dashboards/, ADR-031):
-#  dashboards:
-#    controls_dashboard:
-#      display_name: Examiner - Compliance Controls
-#      file_path: ./dashboards/compliance_controls.lvdash.json
-#      warehouse_id: ${var.warehouse_id}
-#    platform_dashboard:
-#      display_name: Examiner - Platform
-#      file_path: ./dashboards/examiner_platform.lvdash.json
-#      warehouse_id: ${var.warehouse_id}
+  # AI/BI dashboards: built in the UI, exported into resources/dashboards/ (ADR-031). Each widget reads
+  # one view (gold.v_dash_*, monitoring.v_platform_*) created by 08 from the .sql files in that folder.
+  dashboards:
+    controls_dashboard:
+      display_name: Examiner - Compliance Controls
+      file_path: ./dashboards/compliance_controls.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+    platform_dashboard:
+      display_name: Examiner - Platform
+      file_path: ./dashboards/examiner_platform.lvdash.json
+      warehouse_id: ${var.warehouse_id}

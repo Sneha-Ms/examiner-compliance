@@ -20,8 +20,12 @@ Two AI/BI dashboards. Each widget reads **one view**: `SELECT * FROM <view>`. Th
    `period` filter (default `2026-11`) to the Controls dashboard.
 4. Publish with the **Serverless Starter Warehouse**.
 5. **⋮ → Export** each dashboard as `compliance_controls.lvdash.json` and `examiner_platform.lvdash.json`
-   into this folder, then uncomment the `dashboards:` block in `resources/examiner_job.yml`, so the
-   bundle deploys them (`warehouse_id` is looked up by name in `databricks.yml`).
+   into this folder. The `dashboards:` block in `resources/examiner_job.yml` deploys them with
+   `databricks bundle deploy` (`warehouse_id` is looked up by name in `databricks.yml`).
+
+Done on 2026-11-29: both dashboards are exported here (Controls: 13 widgets incl. the `period` filter with
+default `2026-11`; Platform: 12 widgets) and deployed by the bundle as `[dev …] Examiner - Compliance
+Controls` and `[dev …] Examiner - Platform`.
 
 ## Compliance Controls Dashboard
 

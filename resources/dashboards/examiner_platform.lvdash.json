@@ -1,0 +1,1188 @@
+{
+  "datasets": [
+    {
+      "name": "platform_control_test_volume",
+      "displayName": "Examiner Platform Control Test Volume",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.monitoring.v_platform_control_test_volume",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "platform_risk_score_distribution",
+      "displayName": "Examiner Platform Risk Score Distribution",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.monitoring.v_platform_risk_score_distribution",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "platform_agent_requests",
+      "displayName": "Examiner Platform Agent Requests",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.monitoring.v_platform_agent_requests",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "platform_eval_pass_rate",
+      "displayName": "Examiner Platform Evaluation Pass Rate",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.monitoring.v_platform_eval_pass_rate",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "platform_scoring_volume",
+      "displayName": "Examiner Platform Scoring Volume",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.monitoring.v_platform_scoring_volume",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "platform_rag_quality",
+      "displayName": "Examiner Platform RAG Quality",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.monitoring.v_platform_rag_quality",
+        "dimensions": [
+          {
+            "name": "source",
+            "expr": "`source`"
+          },
+          {
+            "name": "bucket",
+            "expr": "`bucket`"
+          },
+          {
+            "name": "bucket_start",
+            "expr": "`bucket_start`"
+          },
+          {
+            "name": "questions",
+            "expr": "`questions`"
+          },
+          {
+            "name": "retrieval_success_rate",
+            "expr": "`retrieval_success_rate`"
+          },
+          {
+            "name": "not_found_answers",
+            "expr": "`not_found_answers`"
+          },
+          {
+            "name": "refused_requests",
+            "expr": "`refused_requests`"
+          },
+          {
+            "name": "unsupported_answer_rate",
+            "expr": "`unsupported_answer_rate`"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "platform_model_metrics",
+      "displayName": "Examiner Platform Model Metrics",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.monitoring.v_platform_model_metrics",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "platform_pipeline_failures",
+      "displayName": "Examiner Platform Pipeline Failures",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.monitoring.v_platform_pipeline_failures order by started_at desc",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "platform_pipeline_status",
+      "displayName": "Examiner Platform Pipeline Status",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.monitoring.v_platform_pipeline_status",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "name": "6aa29acf",
+      "displayName": "Platform Monitoring",
+      "layout": [
+        {
+          "widget": {
+            "name": "counter_champion_auc",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_model_metrics",
+                  "fields": [
+                    {
+                      "name": "avg(test_auc)",
+                      "expression": "AVG(`test_auc`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_champion` = true"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Champion Model Test AUC"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(test_auc)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_rag_retrieval_success",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_rag_quality",
+                  "fields": [
+                    {
+                      "name": "avg(retrieval_success_rate)",
+                      "expression": "AVG(`retrieval_success_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "RAG Retrieval Success Rate"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(retrieval_success_rate)",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_unsupported_answers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_rag_quality",
+                  "fields": [
+                    {
+                      "name": "avg(unsupported_answer_rate)",
+                      "expression": "AVG(`unsupported_answer_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Unsupported Answer Rate"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(unsupported_answer_rate)",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "control_test_volume",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_control_test_volume",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "sum(records_tested)",
+                      "expression": "SUM(`records_tested`)"
+                    },
+                    {
+                      "name": "sum(exceptions_found)",
+                      "expression": "SUM(`exceptions_found`)"
+                    },
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    },
+                    {
+                      "name": "sum(control_tests)",
+                      "expression": "SUM(`control_tests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Control-Test Volume"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "group"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "run_date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(control_tests)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "period",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "extra": [
+                  {
+                    "fieldName": "sum(records_tested)",
+                    "displayName": "Records Tested"
+                  },
+                  {
+                    "fieldName": "sum(exceptions_found)",
+                    "displayName": "Exceptions Found"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "scoring_volume",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_scoring_volume",
+                  "fields": [
+                    {
+                      "name": "run_id",
+                      "expression": "`run_id`"
+                    },
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "exceptions_in",
+                      "expression": "`exceptions_in`"
+                    },
+                    {
+                      "name": "exceptions_scored",
+                      "expression": "`exceptions_scored`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`started_at`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Scoring Run Detail"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "run_id",
+                    "displayName": "Run ID"
+                  },
+                  {
+                    "fieldName": "started_at",
+                    "format": {
+                      "date": "year-month-day",
+                      "time": "locale-hour-minute-second",
+                      "type": "date-time"
+                    },
+                    "displayName": "Started At"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "exceptions_in",
+                    "displayName": "Exceptions In"
+                  },
+                  {
+                    "fieldName": "exceptions_scored",
+                    "displayName": "Exceptions Scored"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 1
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "risk_score_distribution",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_risk_score_distribution",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "risk_band",
+                      "expression": "`risk_band`"
+                    },
+                    {
+                      "name": "sum(exceptions)",
+                      "expression": "SUM(`exceptions`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Risk-Score Distribution"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "stack"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "risk_band",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(exceptions)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "period",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "eval_pass_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_eval_pass_rate",
+                  "fields": [
+                    {
+                      "name": "eval_set",
+                      "expression": "`eval_set`"
+                    },
+                    {
+                      "name": "sum(passed)",
+                      "expression": "SUM(`passed`)"
+                    },
+                    {
+                      "name": "sum(cases)",
+                      "expression": "SUM(`cases`)"
+                    },
+                    {
+                      "name": "avg(avg_latency_ms)",
+                      "expression": "AVG(`avg_latency_ms`)"
+                    },
+                    {
+                      "name": "evaluated_at",
+                      "expression": "`evaluated_at`"
+                    },
+                    {
+                      "name": "avg(pass_rate)",
+                      "expression": "AVG(`pass_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Evaluation Pass Rate"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "group"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "evaluated_at",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(pass_rate)",
+                  "format": {
+                    "type": "number-percent"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "eval_set",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "extra": [
+                  {
+                    "fieldName": "sum(passed)",
+                    "displayName": "Passed"
+                  },
+                  {
+                    "fieldName": "sum(cases)",
+                    "displayName": "Cases"
+                  },
+                  {
+                    "fieldName": "avg(avg_latency_ms)",
+                    "displayName": "Avg Latency (ms)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "pipeline_step_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_pipeline_status",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    },
+                    {
+                      "name": "sum(steps)",
+                      "expression": "SUM(`steps`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Pipeline Step Status"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "stack"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "run_date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(steps)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 15,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "model_metrics_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_model_metrics",
+                  "fields": [
+                    {
+                      "name": "version",
+                      "expression": "`version`"
+                    },
+                    {
+                      "name": "is_champion",
+                      "expression": "`is_champion`"
+                    },
+                    {
+                      "name": "test_auc",
+                      "expression": "`test_auc`"
+                    },
+                    {
+                      "name": "cv_auc_mean",
+                      "expression": "`cv_auc_mean`"
+                    },
+                    {
+                      "name": "precision_at_k",
+                      "expression": "`precision_at_k`"
+                    },
+                    {
+                      "name": "recall_at_k",
+                      "expression": "`recall_at_k`"
+                    },
+                    {
+                      "name": "train_rows",
+                      "expression": "`train_rows`"
+                    },
+                    {
+                      "name": "test_rows",
+                      "expression": "`test_rows`"
+                    },
+                    {
+                      "name": "registered_at",
+                      "expression": "`registered_at`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Model Metrics"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "version"
+                  },
+                  {
+                    "fieldName": "is_champion"
+                  },
+                  {
+                    "fieldName": "test_auc"
+                  },
+                  {
+                    "fieldName": "cv_auc_mean"
+                  },
+                  {
+                    "fieldName": "precision_at_k"
+                  },
+                  {
+                    "fieldName": "recall_at_k"
+                  },
+                  {
+                    "fieldName": "train_rows"
+                  },
+                  {
+                    "fieldName": "test_rows"
+                  },
+                  {
+                    "fieldName": "registered_at"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "rag_quality_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_rag_quality",
+                  "fields": [
+                    {
+                      "name": "source",
+                      "expression": "`source`"
+                    },
+                    {
+                      "name": "bucket",
+                      "expression": "`bucket`"
+                    },
+                    {
+                      "name": "questions",
+                      "expression": "`questions`"
+                    },
+                    {
+                      "name": "retrieval_success_rate",
+                      "expression": "`retrieval_success_rate`"
+                    },
+                    {
+                      "name": "not_found_answers",
+                      "expression": "`not_found_answers`"
+                    },
+                    {
+                      "name": "refused_requests",
+                      "expression": "`refused_requests`"
+                    },
+                    {
+                      "name": "unsupported_answer_rate",
+                      "expression": "`unsupported_answer_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "RAG Retrieval Quality"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "source"
+                  },
+                  {
+                    "fieldName": "bucket"
+                  },
+                  {
+                    "fieldName": "questions"
+                  },
+                  {
+                    "fieldName": "retrieval_success_rate",
+                    "format": {
+                      "type": "number-percent"
+                    }
+                  },
+                  {
+                    "fieldName": "not_found_answers"
+                  },
+                  {
+                    "fieldName": "refused_requests"
+                  },
+                  {
+                    "fieldName": "unsupported_answer_rate",
+                    "format": {
+                      "type": "number-percent"
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 28,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "pipeline_failures_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "platform_pipeline_failures",
+                  "fields": [
+                    {
+                      "name": "run_id",
+                      "expression": "`run_id`"
+                    },
+                    {
+                      "name": "step",
+                      "expression": "`step`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "error",
+                      "expression": "`error`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Pipeline Failures and Fallbacks"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "run_id"
+                  },
+                  {
+                    "fieldName": "step"
+                  },
+                  {
+                    "fieldName": "status"
+                  },
+                  {
+                    "fieldName": "started_at"
+                  },
+                  {
+                    "fieldName": "error"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 35,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "agent_requests_latency",
+            "queries": [
+              {
+                "name": "combo_primary_1",
+                "query": {
+                  "datasetName": "platform_agent_requests",
+                  "fields": [
+                    {
+                      "name": "hour",
+                      "expression": "`hour`"
+                    },
+                    {
+                      "name": "sum(requests)",
+                      "expression": "SUM(`requests`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "combo_secondary_1",
+                "query": {
+                  "datasetName": "platform_agent_requests",
+                  "fields": [
+                    {
+                      "name": "hour",
+                      "expression": "`hour`"
+                    },
+                    {
+                      "name": "avg(avg_latency_ms)",
+                      "expression": "AVG(`avg_latency_ms`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "combo_secondary_2",
+                "query": {
+                  "datasetName": "platform_agent_requests",
+                  "fields": [
+                    {
+                      "name": "hour",
+                      "expression": "`hour`"
+                    },
+                    {
+                      "name": "avg(p95_latency_ms)",
+                      "expression": "AVG(`p95_latency_ms`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Agent Requests and Latency"
+              },
+              "version": 2,
+              "widgetType": "combo",
+              "encodings": {
+                "x": {
+                  "fieldName": "hour",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "primary": {
+                    "layers": [
+                      {
+                        "encodings": {
+                          "value": {
+                            "fieldName": "sum(requests)",
+                            "displayName": "Requests"
+                          }
+                        },
+                        "visual": "bar",
+                        "queryName": "combo_primary_1"
+                      }
+                    ],
+                    "scale": {
+                      "type": "quantitative"
+                    }
+                  },
+                  "secondary": {
+                    "layers": [
+                      {
+                        "encodings": {
+                          "value": {
+                            "fieldName": "avg(avg_latency_ms)",
+                            "displayName": "Avg Latency (ms)"
+                          }
+                        },
+                        "visual": "line",
+                        "queryName": "combo_secondary_1"
+                      },
+                      {
+                        "encodings": {
+                          "value": {
+                            "fieldName": "avg(p95_latency_ms)",
+                            "displayName": "P95 Latency (ms)"
+                          }
+                        },
+                        "visual": "line",
+                        "queryName": "combo_secondary_2"
+                      }
+                    ],
+                    "scale": {
+                      "type": "quantitative"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}

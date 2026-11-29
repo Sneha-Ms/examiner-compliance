@@ -372,6 +372,7 @@ new ADR and mark the old one "Superseded by ADR-xxx".
     `resources/dashboards/*.sql`, created by 08. A widget is `SELECT * FROM <view>`.
   - The AI/BI dashboards are built in the UI from the views and exported to
     `resources/dashboards/*.lvdash.json` (manual step; the bundle block is ready, commented).
+    *Update 2026-11-29:* exported and enabled; `bundle deploy -t dev` creates both dashboards.
 - **Consequence:** The widget logic is versioned, tested and visible in UC lineage; the dashboard
   JSON only holds layout. A Genie space (Designed) can use the same views.
 

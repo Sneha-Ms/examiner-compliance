@@ -72,19 +72,19 @@ Full runbook: [`docs/operations.md`](docs/operations.md).
 
 ## 4. Demo walkthrough (mapped to the assessment's "evidence to show")
 
-| # | Evidence | Where to show it |
-|---|---|---|
-| 1 | Successful pipeline run | Workflows → the job run, 8 green tasks; `monitoring.v_platform_pipeline_status` |
-| 2 | Executed control test | 04 §2: CTL-ACC-001 FAIL for 2026-11 — population 239, exceptions 18, rate 0.0753 vs 0.0100; CTL-PRV-001 skipped (inactive) |
-| 3 | Detected exception | 04 §3 / `gold.v_dash_high_risk_exceptions`: **EXC-10025** — EMP-1033 terminated but still has PAYMENTS-HUB access, CRITICAL, OPEN, repeat of EXC-10003, linked to ISS-301 |
-| 4 | Supporting evidence | 04 §4: EVD-10025-01 source record (ACR-88267) with `lineage_ref`, -02 HR record, -03 **GAP** (no manager attestation) → completeness 0.67; 08 §5 resolves the lineage hash to the Bronze row |
-| 5 | Risk scoring | 05: EXC-10025 risk 67.6, High, P2 (rule 63.67, p_confirm 0.735); model in MLflow + UC `@champion`; `monitoring.model_metrics` |
-| 6 | Dashboard output | Compliance Controls and Examiner Platform AI/BI dashboards (`resources/dashboards/README.md`) |
-| 7 | RAG response with citation | 06 §3: "privileged access … at least every 90 days" `[POL-ACC-002 v2.1 §3.2]`; analyst never sees the RESTRICTED playbook |
-| 8 | Examiner tool calls | 07 §1: the required scenario → 11 sections; audit log (17 rows: scope, exception, evidence, 2 × control test, 3 × remediation, 7 × policy search); summary PENDING_REVIEW; §2 human review |
-| 9 | Agent evaluation | 07 §4: 7/7 (scenario + close / DROP TABLE / SELECT / unknown ID / determination / RESTRICTED) |
-| 10 | Test execution | 09: pytest suite + integration + negative tests → `monitoring.test_runs`; GitHub Actions CI |
-| 11 | Deployment and governance | `databricks.yml`, `resources/examiner_job.yml`, `.github/workflows/ci.yml`; 08 §4–6: tags, masks, grants, audit; `docs/governance.md`, `docs/operations.md` |
+| # | Evidence | Where to show it | Saved evidence |
+|---|---|---|---|
+| 1 | Successful pipeline run | Workflows → the job run, 8 green tasks; `monitoring.v_platform_pipeline_status` | [job_run.png](docs/screenshots/job_run.png) |
+| 2 | Executed control test | 04 §2: CTL-ACC-001 FAIL for 2026-11 — population 239, exceptions 18, rate 0.0753 vs 0.0100; CTL-PRV-001 skipped (inactive) | [block_b_controls_scoring_checks.png](docs/screenshots/block_b_controls_scoring_checks.png) |
+| 3 | Detected exception | 04 §3 / `gold.v_dash_high_risk_exceptions`: **EXC-10025** — EMP-1033 terminated but still has PAYMENTS-HUB access, CRITICAL, OPEN, repeat of EXC-10003, linked to ISS-301 | [07 response](docs/run_outputs/07_examiner_agent.md) · [dashboard_controls.png](docs/screenshots/dashboard_controls.png) |
+| 4 | Supporting evidence | 04 §4: EVD-10025-01 source record (ACR-88267) with `lineage_ref`, -02 HR record, -03 **GAP** (no manager attestation) → completeness 0.67; 08 §5 resolves the lineage hash to the Bronze row | [07 response](docs/run_outputs/07_examiner_agent.md) (Evidence Summary) · [08 §5](docs/run_outputs/08_gold_governance.md#5-column-masks-on-pii-adr-029) |
+| 5 | Risk scoring | 05: EXC-10025 risk 67.6, High, P2 (rule 63.67, p_confirm 0.735); model in MLflow + UC `@champion`; `monitoring.model_metrics` | [block_b_controls_scoring_checks.png](docs/screenshots/block_b_controls_scoring_checks.png) · [dashboard_platform.png](docs/screenshots/dashboard_platform.png) |
+| 6 | Dashboard output | Compliance Controls and Examiner Platform AI/BI dashboards (`resources/dashboards/README.md`) | [dashboard_controls.png](docs/screenshots/dashboard_controls.png) · [dashboard_platform.png](docs/screenshots/dashboard_platform.png) |
+| 7 | RAG response with citation | 06 §3: "privileged access … at least every 90 days" `[POL-ACC-002 v2.1 §3.2]`; analyst never sees the RESTRICTED playbook | [06_rag_answer.png](docs/screenshots/06_rag_answer.png) · [06_rag_eval_table.png](docs/screenshots/06_rag_eval_table.png) |
+| 8 | Examiner tool calls | 07 §1: the required scenario → 11 sections; audit log (17 rows: scope, exception, evidence, 2 × control test, 3 × remediation, 7 × policy search); summary PENDING_REVIEW; §2 human review | [07 response](docs/run_outputs/07_examiner_agent.md) · [07_audit_log.png](docs/screenshots/07_audit_log.png) · [07_human_review.png](docs/screenshots/07_human_review.png) |
+| 9 | Agent evaluation | 07 §4: 7/7 (scenario + close / DROP TABLE / SELECT / unknown ID / determination / RESTRICTED) | [07_agent_eval_table.png](docs/screenshots/07_agent_eval_table.png) · [07_agent_eval_check.png](docs/screenshots/07_agent_eval_check.png) |
+| 10 | Test execution | 09: pytest suite + integration + negative tests → `monitoring.test_runs`; GitHub Actions CI | [09 output](docs/run_outputs/09_tests.md) (29/29 PASS) |
+| 11 | Deployment and governance | `databricks.yml`, `resources/examiner_job.yml`, `.github/workflows/ci.yml`; 08 §4–6: tags, masks, grants, audit; `docs/governance.md`, `docs/operations.md` | [08 output](docs/run_outputs/08_gold_governance.md) · [job_run.png](docs/screenshots/job_run.png) |
 
 ## 5. What is built — Implemented / Simulated / Designed
 
@@ -132,6 +132,9 @@ Labels from [`docs/specs.md`](docs/specs.md): **Implemented** = runs in the Free
 | RAG eval | **7/7** · retrieval hit rate 1.0 · citation accuracy 0.90 · groundedness 0.925 · 3.2 s avg (Vector Search + LLM) |
 | Agent eval | **7/7** · 2.2 s average latency (template response) |
 | Tests | 348 pytest tests (unit + agent, about 5 s, no Spark); 09 runs them in the workspace + 24 integration checks + 4 negative agent tests → `monitoring.test_runs` |
+| Workspace tests (09) | **29/29 PASS**: pytest suite, 24 integration checks (counts, rerun 0 / 0, EXC-10025, evidence, no system closure, evals, masks), 4 negative agent tests |
+| Job (bundle) | `bundle validate` / `deploy` / `run` from the CLI: 8/8 tasks SUCCESS in 19 min 41 s; 2 AI/BI dashboards deployed by the bundle |
+| Governance (08) | 281 statements applied (233 comments, 11 owners, 24 tags, 4 retention, 2 agent views, 7 masks); 33 GRANTs Designed (no account-level groups in Free Edition); `system.access.audit` readable |
 
 Details: [`docs/evaluation.md`](docs/evaluation.md), [`docs/model_card.md`](docs/model_card.md).
 
@@ -147,7 +150,7 @@ Details: [`docs/evaluation.md`](docs/evaluation.md), [`docs/model_card.md`](docs
 - **Hosted LLM variance** at temperature 0: one RAG run over-cited (fixed with a prompt rule; still a risk).
 - **Training inside the job.** 05 trains and moves `@champion` in the same run; production separates them.
 - **Notifications and alerts are table rows**, not real messages.
-- **The AI/BI dashboards are built in the UI** from the views; their JSON export is a manual step.
+- **The AI/BI dashboards were built in the UI** and exported to `resources/dashboards/*.lvdash.json`; the bundle deploys them. The dataset queries name the `examiner_compliance` catalog, so a prod catalog needs them edited (or the views exposed under the same name).
 
 ## 8. Productionization roadmap (Designed)
 
