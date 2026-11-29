@@ -107,7 +107,13 @@ Per-case metrics are in `monitoring.rag_eval_results`. Example (06 §3, RAG-02 q
 cites POL-ACC-002 v2.1 §3.2 and §2, both in the retrieved set, 2,454 ms. Compared with the local
 template run, citation accuracy goes up (0.60 → 0.83), mostly because the LLM cites only the passages it uses.
 Groundedness is below 1.00 because some LLM sentences carry no citation (still ≥ 0.75 per case).
-_To confirm: a rerun of 06 with the calibrated 0.54._
+**Rerun at min_score 0.54 (2026-11-29): 6/7, RAG-01 FAIL.** The LLM cited POL-REM-005 §6 (expected),
+§4 (escalation) and POL-HRV-007 §6 (AI evidence gaps): citation_accuracy 1/3 < 0.5. The 5 passages
+were the same as in the first run (all ≥ 0.5518, so 0.55 → 0.54 changed nothing); the model, at
+temperature 0, cited differently. The eval did its job: it caught over-citation of passages that are
+related but do not answer the question. Fix: a prompt rule, "use only the passages that directly answer
+the question; do not cite passages that are only related". The threshold was not lowered.
+_Next rerun: [ ]_
 
 ---
 
@@ -206,6 +212,9 @@ to reject it) and the orchestrator end to end.
   from the workspace run.
 - **Vector Search scores sit in a narrow band** (0.46 for an unrelated question, 0.61–0.80 for the
   required ones). The cut-off has a margin of 0.075 each side on this small set.
+- **The hosted LLM is not fully deterministic at temperature 0.** The same passages gave a passing
+  answer in one run and an over-cited one (RAG-01, citation_accuracy 0.33) in the next. One run is one
+  sample; production would run the eval several times and track the pass rate (Designed, section 4).
 - **The LLM rewrite of the full response is slow and can be rejected.** It rewrites ~3,500 tokens
   (61–78 s) and changes little; when it fails validation the template is used (the eval case still
   passes, because the template is validated too).
