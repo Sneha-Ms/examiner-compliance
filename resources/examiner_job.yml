@@ -1,0 +1,90 @@
+# examiner_job.yml — the Workflows job (architecture.md §3, REQ-V10, ADR-032).
+#
+# Linear DAG on serverless compute (no cluster block = serverless; Free Edition is serverless only):
+#   02_bronze -> 03_silver -> 04_controls_evidence -> 05_risk_scoring -> 06_rag
+#     -> 07_examiner_agent -> 08_gold_governance -> 09_tests
+# One task at a time, so the job stays far below the Free Edition limit of 5 concurrent tasks.
+# 00_setup_uc and 01_generate_data are run by hand (setup and demo reset, docs/operations.md).
+#
+# Job parameters are passed to the notebook widgets with the same name (catalog, as_of_date,
+# period). Every other widget keeps its default, so each notebook runs unattended:
+# 05 trains and registers a new model version, 07 skips the human-review cell (reviewer blank).
+
+resources:
+  jobs:
+    examiner_job:
+      name: examiner-compliance-pipeline
+      description: >
+        Examiner: Bronze -> Silver -> controls + evidence -> risk scoring -> RAG -> agent ->
+        Gold dashboard + governance -> tests. Decision support only: no task closes an issue.
+      max_concurrent_runs: 1          # a second run waits; two runs never write the same tables
+      timeout_seconds: 7200           # 2 hours for the whole run
+
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: as_of_date
+          default: ${var.as_of_date}
+        - name: period
+          default: ${var.period}
+
+      # Example only (Free Edition: email delivery is not set up for this demo).
+      # email_notifications:
+      #   on_failure:
+      #     - compliance-platform-oncall@example.com
+      #   no_alert_for_skipped_runs: true
+
+      tags:
+        project: examiner
+        data_classification: synthetic
+
+      tasks:
+        - task_key: bronze
+          notebook_task:
+            notebook_path: ../notebooks/02_bronze.py
+
+        - task_key: silver
+          depends_on: [{task_key: bronze}]
+          notebook_task:
+            notebook_path: ../notebooks/03_silver.py
+
+        - task_key: controls_evidence
+          depends_on: [{task_key: silver}]
+          notebook_task:
+            notebook_path: ../notebooks/04_controls_evidence.py
+
+        - task_key: risk_scoring
+          depends_on: [{task_key: controls_evidence}]
+          notebook_task:
+            notebook_path: ../notebooks/05_risk_scoring.py
+
+        - task_key: rag
+          depends_on: [{task_key: risk_scoring}]
+          notebook_task:
+            notebook_path: ../notebooks/06_rag.py
+
+        - task_key: examiner_agent
+          depends_on: [{task_key: rag}]
+          notebook_task:
+            notebook_path: ../notebooks/07_examiner_agent.py
+
+        - task_key: gold_governance
+          depends_on: [{task_key: examiner_agent}]
+          notebook_task:
+            notebook_path: ../notebooks/08_gold_governance.py
+
+        - task_key: tests
+          depends_on: [{task_key: gold_governance}]
+          notebook_task:
+            notebook_path: ../notebooks/09_tests.py
+
+# AI/BI dashboards (after you export them from the UI into resources/dashboards/, ADR-031):
+#  dashboards:
+#    controls_dashboard:
+#      display_name: Examiner - Compliance Controls
+#      file_path: ./dashboards/compliance_controls.lvdash.json
+#      warehouse_id: ${var.warehouse_id}
+#    platform_dashboard:
+#      display_name: Examiner - Platform
+#      file_path: ./dashboards/examiner_platform.lvdash.json
+#      warehouse_id: ${var.warehouse_id}

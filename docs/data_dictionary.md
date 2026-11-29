@@ -233,6 +233,22 @@ controls_failed, exception_count, exception_rate, critical_count, high_count,
 high_risk_count, repeat_exception_count, open_issue_count, overdue_remediation_count,
 avg_evidence_completeness, prev_period_exception_count, trend_delta`
 
+Written by `08_gold_governance` (`src/examiner/dashboard.py`, ADR-031) for the period and the month
+before, with `replaceWhere` on `period` (a rerun replaces the same rows).
+
+| Column | Notes |
+|---|---|
+| business_unit | The exception's unit (`UNASSIGNED` if NULL), or **`ALL`** = the control total for the period. Every tested control has an ALL row, also with 0 exceptions |
+| controls_evaluated / controls_failed | ALL rows: 1 / (1 if the latest test is FAIL). Unit rows: 0 / 0, so a SUM over all rows counts each control once |
+| exception_rate | ALL rows: from the latest test result. Unit rows: NULL (no population per unit) |
+| critical_count / high_count | Exceptions with severity CRITICAL / HIGH |
+| high_risk_count | Exceptions with risk band High or Critical (`ml.exception_risk_scores`) |
+| repeat_exception_count | Exceptions with `repeat_count_12m >= 1` |
+| open_issue_count | Distinct linked issues not VALIDATED / CLOSED |
+| overdue_remediation_count | Exceptions whose linked issue has `is_overdue = TRUE` |
+| avg_evidence_completeness | Mean completeness from `gold_compliance_evidence` (0–1) |
+| prev_period_exception_count / trend_delta | Same row of the month before / the change. NULL if that month was not tested (2026-10 has no 2026-09) |
+
 ### gold.gold_examiner_summary
 `summary_id, request_id, requested_by, review_scope (JSON), controls_evaluated,
 key_findings, high_risk_exceptions, evidence_summary, applicable_policies,
@@ -267,6 +283,11 @@ model_version, generation, generated_at, full_response_text`
 | monitoring.rag_eval_results | run_id, case_id, case_type (positive / out_of_scope / restricted), question, role, expected_answer, expected_sections, retrieved_sections, top_scores, generated_answer, citations, retrieval_hit, citation_accuracy, groundedness, backend, generation, fallback_reason, min_score, latency_ms, pass_fail, evaluated_at. Append-only |
 | monitoring.agent_eval_results | run_id, case_id, case_type (scenario / refuse / not_found / restricted), scenario (prompt), role, expected_behaviour, actual (JSON), checks (JSON: check -> true/false), pass_fail, request_id, latency_ms, generation, evaluated_at. Append-only |
 | monitoring.pipeline_runs | run_id, step, status, rows_in, rows_out, started_at, ended_at, error. Control steps: `control:<control_id>:<period>`; skipped controls have status SKIPPED and the reason in `error` |
+| monitoring.model_metrics | One row per registered version of `ml.exception_risk_model` (08, full refresh from the UC registry): model_name, version, run_id, is_champion, alias, test_auc, cv_auc_mean, cv_auc_std, top_k, precision_at_k, recall_at_k, train_rows, test_rows, registered_at, captured_at |
+| monitoring.test_runs | One row per check per run of 09: test_run_id (`09_tests-<UTC time>`), check_group (pytest / integration / negative), check_name, status (PASS / FAIL), detail, executed_at. Append-only |
+| serving.v_agent_control_catalogue, serving.v_agent_compliance_issues | PII-free views for the agent's service principal (production grants, ADR-030) |
+| gold.v_dash_* (8), monitoring.v_platform_* (9) | One view per dashboard widget (`resources/dashboards/`, ADR-031) |
+| reference.mask_pii_string, mask_pii_date, pii_mask_preview | Column-mask functions on the PII columns of Silver, and the demo preview of the same rule (ADR-029) |
 | monitoring.notifications | Simulated alerts, one per CRITICAL exception: notification_id (`NTF-<exception_id>`), exception_id, control_id, period, severity, channel, recipient (control owner), message, delivery_status (`SIMULATED`), created_at. Insert-only MERGE |
 
 ---

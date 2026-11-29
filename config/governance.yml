@@ -1,0 +1,35 @@
+# governance.yml — settings for 08_gold_governance (ADR-029, ADR-030).
+# notebooks/sql/governance.sql uses the ${...} values below. Values are checked against a
+# safe pattern before they go into SQL (examiner.governance.render_sql).
+
+# Identity that sees clear PII values, besides members of the pii_readers group.
+# It is the identity that runs the Silver MERGE (03_silver): the MERGE compares target values,
+# so it must read clear values, or a rerun would update every row.
+# Blank = the user who runs 08 (Free Edition: the job runs as you). Production: the
+# application ID of the job's service principal (run_as in databricks.yml, target prod).
+pipeline_identity: ""
+
+# Owner of every Gold / Silver table. Blank = the user who runs 08.
+# Production: a group, e.g. data_engineer (an owner group, not one person).
+table_owner: ""
+
+# Groups for the least-privilege matrix (docs/governance.md §4).
+groups:
+  - compliance_analyst
+  - compliance_manager
+  - examiner_agent_sp
+  - data_engineer
+  - pii_readers
+
+# Clear PII values go to this group (and to pipeline_identity). Everyone else is masked.
+pii_reader_group: pii_readers
+mask_text: "***MASKED***"
+
+# Delta retention on evidence, exceptions and audit tables: keep old versions for time travel.
+# 2555 days = 7 years (regulatory record keeping). Small data, so the storage cost is low.
+retention_days: 2555
+
+# Sections of governance.sql where an error is expected on Free Edition (groups may not exist):
+# the statement is printed as "Designed" and the notebook continues. Every other error stops 08.
+designed_on_error_sections:
+  - grants

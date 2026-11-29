@@ -8,8 +8,8 @@ ID, acceptance criteria and a status label.
 - `Simulated`: works, but with a stand-in (for example a log table instead of an email alert).
 - `Designed`: documented for production only; not built.
 - `TODO`: not started yet.
-- `Implemented¹`: built and tested locally (pytest + local Spark smoke test); waiting for the workspace run.
-  (Block C items were verified in the workspace on 2026-11-29 and are now `Implemented`.)
+- The governance and operations labels (REQ-G04, REQ-V01…V11, DEL-*) were set from the code and the
+  local tests, then confirmed by the workspace run of the job (outputs in `docs/run_outputs/`).
 
 Priority: **M** = must have for the demo, **S** = should have, **C** = could have.
 
@@ -75,7 +75,7 @@ issue and never takes external action without human review.
 | REQ-G01 | `gold_control_test_results` | control_id, test_run_id, population_count, exception_count, exception_rate, threshold, test_status, executed_at | M | Implemented |
 | REQ-G02 | `gold_compliance_exceptions` | exception_id, control_id, entity_id, description, severity, risk_score, evidence_ref, owner, status, created_at | M | Implemented |
 | REQ-G03 | `gold_compliance_evidence` | evidence_id, exception_id, source_table, source_record_id, evidence_summary, evidence_timestamp, lineage_ref | M | Implemented |
-| REQ-G04 | `gold_compliance_dashboard` | control results, exception trends, severity, business unit, repeats, overdue remediation, evidence completeness | M | TODO |
+| REQ-G04 | `gold_compliance_dashboard` | control results, exception trends, severity, business unit, repeats, overdue remediation, evidence completeness | M | Implemented (08 §1; period × control × BU + ALL rows, replaceWhere, ADR-031) |
 | REQ-G05 | `gold_examiner_summary` | review scope, controls evaluated, key findings, high-risk exceptions, remediation status, evidence gaps, human-review status | M | Implemented |
 
 ## 5. Control framework (assessment §5)
@@ -164,41 +164,41 @@ Sources and Citations:
 
 | ID | Requirement | Acceptance criteria | Pri | Status |
 |---|---|---|---|---|
-| REQ-V01 | Unity Catalog structure | Catalog + 9 schemas created | M | TODO |
-| REQ-V02 | Ownership and tags | Table owners and comments set; PII columns tagged `pii=true`; sensitivity tags | M | TODO |
-| REQ-V03 | Role-based, least-privilege access | Groups `compliance_analyst`, `compliance_manager`, `examiner_agent_sp`, `data_engineer` with GRANT script; groups Designed if Free Edition cannot create them | M | TODO |
-| REQ-V04 | Row / column controls | Column mask on PII (built); row filter on business unit (Designed) | M | TODO |
-| REQ-V05 | Lineage, audit, retention, environments, agent restrictions, evidence versioning | Shown or documented (`docs/governance.md`) | M | TODO |
-| REQ-V06 | Compliance Controls Dashboard | controls evaluated, exception rates, high-risk, BU and domain, repeats, overdue, evidence completeness, trend | M | TODO |
-| REQ-V07 | Examiner Platform Dashboard | test volume, scoring volume, score distribution, model metrics, agent requests, RAG success, unsupported-answer rate, latency, pipeline status, failures | M | TODO |
-| REQ-V08 | Git repo layout | `/src /notebooks /tests /config /docs /resources` | M | TODO |
-| REQ-V09 | Tests | unit, integration, negative tests run green | M | TODO |
-| REQ-V10 | CI/CD + rollback | Databricks Asset Bundle (`databricks.yml`), GitHub Actions example, rollback approach | M | TODO |
-| REQ-V11 | Platform features documented | Workflows, Photon, SQL Warehouses, Lakehouse Federation, Model Serving, AI Gateway | M | TODO |
+| REQ-V01 | Unity Catalog structure | Catalog + 9 schemas created | M | Implemented (00; `docs/governance.md` §1) |
+| REQ-V02 | Ownership and tags | Table owners and comments set; PII columns tagged `pii=true`; sensitivity tags | M | Implemented (08 §4, `governance.sql`; owner = user, a group in production) |
+| REQ-V03 | Role-based, least-privilege access | Groups `compliance_analyst`, `compliance_manager`, `examiner_agent_sp`, `data_engineer` with GRANT script; groups Designed if Free Edition cannot create them | M | Implemented (GRANT script + matrix test) / Designed (groups and GRANTs, when Free Edition refuses them: 08 §4 prints which, ADR-030) |
+| REQ-V04 | Row / column controls | Column mask on PII (built); row filter on business unit (Designed) | M | Implemented (column masks, rerun-safe MERGE, ADR-029) / Designed (row filter, `docs/governance.md` §5) |
+| REQ-V05 | Lineage, audit, retention, environments, agent restrictions, evidence versioning | Shown or documented (`docs/governance.md`) | M | Implemented (UC + record lineage, agent audit log, 7-year retention, time travel on evidence, agent restrictions) / Designed (dev/test/prod; `system.access.audit` if not readable) |
+| REQ-V06 | Compliance Controls Dashboard | controls evaluated, exception rates, high-risk, BU and domain, repeats, overdue, evidence completeness, trend | M | Implemented (8 widget views `gold.v_dash_*`; AI/BI dashboard built from them, `resources/dashboards/README.md`) |
+| REQ-V07 | Examiner Platform Dashboard | test volume, scoring volume, score distribution, model metrics, agent requests, RAG success, unsupported-answer rate, latency, pipeline status, failures | M | Implemented (9 widget views `monitoring.v_platform_*`, `monitoring.model_metrics`) |
+| REQ-V08 | Git repo layout | `/src /notebooks /tests /config /docs /resources` | M | Implemented |
+| REQ-V09 | Tests | unit, integration, negative tests run green | M | Implemented (pytest locally + in 09; integration and negative checks in 09 → `monitoring.test_runs`) |
+| REQ-V10 | CI/CD + rollback | Databricks Asset Bundle (`databricks.yml`), GitHub Actions example, rollback approach | M | Implemented (bundle dev target, job, CI pytest + validate, rollback in `docs/operations.md`) / Designed (prod target and approval-gated deploy, ADR-032) |
+| REQ-V11 | Platform features documented | Workflows, Photon, SQL Warehouses, Lakehouse Federation, Model Serving, AI Gateway | M | Implemented (Workflows job) / Designed (Photon, SQL warehouse sizing, Federation, Model Serving, AI Gateway: README §8) |
 | REQ-V12 | Genie space on Gold tables | Designed only (mention in README; JD lists Genie) | C | Designed |
 
 ## 11. Deliverables (assessment §11)
 
 | ID | Deliverable | Location | Status |
 |---|---|---|---|
-| DEL-01 | Source code and notebooks | `/src`, `/notebooks` | TODO |
-| DEL-02 | SQL scripts and configuration | `/notebooks/sql`, `/config` | TODO |
-| DEL-03 | Control catalogue and test logic | `/config/control_rules.yml`, `docs/controls_spec.md` | TODO |
-| DEL-04 | Workflow definitions | `/resources/*.job.yml` | TODO |
-| DEL-05 | Gold data products | UC `gold` schema | TODO |
-| DEL-06 | Model training and scoring code | `/src/examiner/scoring` | TODO |
+| DEL-01 | Source code and notebooks | `/src`, `/notebooks` | Implemented |
+| DEL-02 | SQL scripts and configuration | `/notebooks/sql`, `/resources/dashboards/*.sql`, `/config` | Implemented |
+| DEL-03 | Control catalogue and test logic | `/config/control_rules.yml`, `docs/controls_spec.md` | Implemented |
+| DEL-04 | Workflow definitions | `/resources/examiner_job.yml`, `databricks.yml` | Implemented |
+| DEL-05 | Gold data products | UC `gold` schema | Implemented |
+| DEL-06 | Model training and scoring code | `/src/examiner/scoring` | Implemented |
 | DEL-07 | RAG ingestion and retrieval code | `/src/examiner/rag` | Implemented |
 | DEL-08 | Examiner tool definitions | `/src/examiner/agent/tools.py` | Implemented |
-| DEL-09 | Unit, integration and agent tests | `/tests` | TODO |
-| DEL-10 | README and architecture description | `README.md`, `docs/architecture.md` | TODO |
-| DEL-11 | Data dictionary | `docs/data_dictionary.md` | TODO |
-| DEL-12 | Evidence and lineage design | `docs/architecture.md` §4 | TODO |
-| DEL-13 | Model card | `docs/model_card.md` | TODO |
+| DEL-09 | Unit, integration and agent tests | `/tests`, `notebooks/09_tests.py`, `src/examiner/checks.py` | Implemented |
+| DEL-10 | README and architecture description | `README.md`, `docs/architecture.md` | Implemented |
+| DEL-11 | Data dictionary | `docs/data_dictionary.md` | Implemented |
+| DEL-12 | Evidence and lineage design | `docs/architecture.md` §4, `docs/governance.md` §6 | Implemented |
+| DEL-13 | Model card | `docs/model_card.md` | Implemented |
 | DEL-14 | RAG and agent evaluation | `docs/evaluation.md` + `monitoring` tables | Implemented |
-| DEL-15 | Governance and access-control design | `docs/governance.md` | TODO |
-| DEL-16 | CI/CD approach | `docs/operations.md` §CI/CD | TODO |
-| DEL-17 | Operations runbook | `docs/operations.md` §Runbook | TODO |
-| DEL-18 | Known limitations and roadmap | `README.md` §Limitations and productionization | TODO |
+| DEL-15 | Governance and access-control design | `docs/governance.md` | Implemented |
+| DEL-16 | CI/CD approach | `docs/operations.md` §1, `.github/workflows/ci.yml` | Implemented |
+| DEL-17 | Operations runbook | `docs/operations.md` §3 | Implemented |
+| DEL-18 | Known limitations and roadmap | `README.md` §7 and §8 | Implemented |
 
 **Evidence to show in the demo:** successful pipeline run · executed control test ·
 detected exception · supporting evidence · risk scoring · dashboard output · RAG response
