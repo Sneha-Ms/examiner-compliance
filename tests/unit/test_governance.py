@@ -187,3 +187,14 @@ def test_least_privilege_matrix(statements):
 def test_non_human_closer_pattern():
     assert not checks.NON_HUMAN_CLOSER.search("mgr_compliance_01")
     assert checks.NON_HUMAN_CLOSER.search("examiner_agent")
+
+
+def test_quiet_spark_errors_restores_logger_levels():
+    import logging
+    lg = logging.getLogger(gov.SPARK_CONNECT_LOGGERS[0])
+    lg.setLevel(logging.WARNING)
+    with pytest.raises(ValueError):
+        with gov.quiet_spark_errors():
+            assert lg.level == logging.CRITICAL
+            raise ValueError("expected failure")      # the error still reaches the caller
+    assert lg.level == logging.WARNING

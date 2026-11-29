@@ -9,14 +9,17 @@ dashboard views in resources/dashboards/*.sql). This module:
                              Designed (Free Edition limits), any other error stops the notebook
 5. ensure_groups()           tries to create the workspace groups (Free Edition may refuse)
 6. mask_preview_sql()        the mask rule evaluated for a reader you name (single-user demo)
+7. quiet_spark_errors()      hides the Spark Connect client's error log lines for errors we expect
 
 Pure Python except run_statements() and ensure_groups().
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import re
+from contextlib import contextmanager
 
 from .config import REPO_ROOT
 
@@ -91,6 +94,25 @@ def load_sql_file(path: str, params: dict) -> list[tuple[str, str]]:
         return split_statements(render_sql(f.read(), params))
 
 
+# Loggers of the Spark Connect client (Databricks serverless). They print every server error as a
+# JSON "GRPC Error received" line, even when our code catches the error on purpose.
+SPARK_CONNECT_LOGGERS = ("pyspark.sql.connect.logging", "pyspark.sql.connect.client.logging")
+
+
+@contextmanager
+def quiet_spark_errors():
+    """Hide the client's error log lines inside the block. The exception is still raised."""
+    loggers = [logging.getLogger(name) for name in SPARK_CONNECT_LOGGERS]
+    levels = [lg.level for lg in loggers]
+    for lg in loggers:
+        lg.setLevel(logging.CRITICAL)
+    try:
+        yield
+    finally:
+        for lg, level in zip(loggers, levels):
+            lg.setLevel(level)
+
+
 def run_statements(spark, statements: list[tuple[str, str]], designed_sections=(),
                    skip_sections=()) -> list[dict]:
     """Run each statement. Returns one result row per statement.
@@ -106,7 +128,11 @@ def run_statements(spark, statements: list[tuple[str, str]], designed_sections=(
                             "error": "skipped: groups not available"})
             continue
         try:
-            spark.sql(sql)
+            if section in designed_sections:     # a failure here is expected in Free Edition
+                with quiet_spark_errors():
+                    spark.sql(sql)
+            else:
+                spark.sql(sql)
             results.append({"section": section, "statement": sql, "status": "OK", "error": None})
         except Exception as exc:  # noqa: BLE001
             if section not in designed_sections:
@@ -119,8 +145,9 @@ def run_statements(spark, statements: list[tuple[str, str]], designed_sections=(
 def ensure_groups(names: list[str], client=None) -> dict:
     """Create missing workspace groups. {name: 'EXISTS' | 'CREATED' | 'FAILED: <reason>'}.
 
-    Free Edition has no account console and no SCIM provisioning, so this may fail.
-    The caller then prints the GRANTs as Designed.
+    In Free Edition this creates workspace-local groups (there is no account console). Unity
+    Catalog only grants to account-level principals, so the GRANTs then fail with
+    PRINCIPAL_DOES_NOT_EXIST and are printed as Designed (seen on the workspace, 2026-11-29).
     """
     try:
         if client is None:

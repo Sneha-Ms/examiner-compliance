@@ -41,7 +41,7 @@ production ABAC policies (Designed: one policy "mask every column tagged pii=tru
 
 | Principal | Who | Free Edition |
 |---|---|---|
-| `compliance_analyst` | Reviews exceptions and evidence | 08 tries to create it; GRANTs Designed if refused |
+| `compliance_analyst` | Reviews exceptions and evidence | 08 creates it as a workspace-local group; UC cannot grant to it, so GRANTs are Designed |
 | `compliance_manager` | Approves / rejects examiner summaries, sees the platform dashboard | same |
 | `examiner_agent_sp` | The agent's **service principal** (production) | same; prototype agent runs as the user |
 | `data_engineer` | Builds and runs the pipeline; table owner group in production | same |
@@ -68,8 +68,12 @@ Rules a unit test checks (`tests/unit/test_governance.py`): only data_engineer h
 privilege; the agent has only `USE` / `SELECT`, nothing on Bronze, Silver or monitoring; analysts
 have no MODIFY. Column masks run with the table owner's rights, so readers need no EXECUTE on them.
 
-**Free Edition result:** printed by 08 §4 (`grants OK=… Designed=…`). When groups cannot be created,
-every GRANT is printed as "Designed" and the run continues.
+**Free Edition result (workspace run, 2026-11-29):** 08 §4 created the 5 groups with the SDK, but they
+are **workspace-local** groups (Free Edition has no account console). Unity Catalog grants only to
+account-level principals, so every GRANT failed with `PRINCIPAL_DOES_NOT_EXIST`: `grants OK=0
+Designed=33`. 08 prints the 33 statements as "Designed" and continues. All other sections applied
+(comments 233, owners 11, tags 24, retention 4, agent views 2, masks 7). Production: account-level
+groups synced from the identity provider (SCIM), then the same file applies the GRANTs unchanged.
 
 ## 5. Row and column controls
 

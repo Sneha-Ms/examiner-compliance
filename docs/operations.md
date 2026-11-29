@@ -27,7 +27,7 @@ feature branch ──► pull request ──► CI (GitHub Actions, .github/work
 
 Local commands:
 ```bash
-pip install -r requirements-dev.txt && pytest          # 347 tests, about 5 s
+pip install -r requirements-dev.txt && pytest          # 348 tests, about 5 s
 databricks auth login --host https://<workspace>.cloud.databricks.com
 databricks bundle validate -t dev
 databricks bundle deploy -t dev

@@ -124,9 +124,10 @@ for f, v, n in view_rows:
 
 # MAGIC %md ## 4. Governance: `notebooks/sql/governance.sql`
 # MAGIC Sections: `comments`, `owners`, `tags`, `retention`, `agent_views`, `masks`, `grants`.
-# MAGIC First the groups: Free Edition has no account console and no SCIM, so creating them (or granting to
-# MAGIC them) may be refused. Then the GRANTs are printed as **Designed** and the notebook continues.
-# MAGIC Any other error stops the notebook.
+# MAGIC First the groups. Free Edition has no account console, so the SDK can only create **workspace-local**
+# MAGIC groups. Unity Catalog grants only to account-level groups, so each GRANT fails with
+# MAGIC `PRINCIPAL_DOES_NOT_EXIST`: the GRANTs are then printed as **Designed** and the notebook continues.
+# MAGIC Any error in another section stops the notebook.
 
 # COMMAND ----------
 
@@ -148,6 +149,9 @@ for section, n in by_section.items():
 designed = [r for r in results if r["status"] == "DESIGNED"]
 if designed:
     print(f"\nDesigned (not applied in this workspace): {designed[0]['error']}")
+    if "PRINCIPAL_DOES_NOT_EXIST" in designed[0]["error"]:
+        print("Why: the groups above are workspace-local; Unity Catalog grants need account-level groups "
+              "(account console / SCIM, not in Free Edition). Production: groups from the identity provider.")
     for r in designed:
         print(f"  {r['statement']};")
 log_step(spark, catalog, run_id, "governance", "SUCCESS", len(results),
@@ -214,7 +218,8 @@ for dataset, df in (("customer_account", silver.transform_customer_account(bronz
 access_version = table_version(spark, catalog, "silver.silver_employee_access")
 print(f"DESCRIBE HISTORY on masked silver_employee_access: version {access_version}  OK (04 lineage_ref)")
 try:
-    spark.sql(f"SELECT count(*) FROM {table(cfg, 'silver', 'silver_employee_access')} VERSION AS OF 0").collect()
+    with gov.quiet_spark_errors():           # the refusal is expected: no client error log lines
+        spark.sql(f"SELECT count(*) FROM {table(cfg, 'silver', 'silver_employee_access')} VERSION AS OF 0").collect()
     print("Time travel on the masked table: allowed in this runtime")
 except Exception as exc:  # noqa: BLE001
     print(f"Time travel on the masked table: refused, as documented -> {str(exc).splitlines()[0][:160]}")
@@ -246,7 +251,8 @@ print(f"Time travel on {evidence_table}: version {previous} has {then} rows; ver
 # COMMAND ----------
 
 try:
-    audit = spark.sql(f"""
+    with gov.quiet_spark_errors():           # may be refused in Free Edition: fallback below
+        audit = spark.sql(f"""
         SELECT event_time, user_identity.email AS user_email, service_name, action_name,
                coalesce(request_params['full_name_arg'], request_params['table_full_name'],
                         request_params['name'], request_params['catalog_name']) AS object,
@@ -258,6 +264,7 @@ try:
                OR request_params['name'] LIKE '{catalog}.%'
                OR request_params['catalog_name'] = '{catalog}')
         ORDER BY event_time DESC LIMIT 20""")
+        audit.limit(1).collect()             # run it here, so a refusal is caught inside the block
     display(audit)
     audit_label = "Implemented (system.access.audit)"
 except Exception as exc:  # noqa: BLE001

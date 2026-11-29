@@ -131,7 +131,7 @@ Labels from [`docs/specs.md`](docs/specs.md): **Implemented** = runs in the Free
 | Risk model | test AUC 0.634 · CV AUC 0.713 ± 0.045 · precision@20 0.60 · recall@20 0.24 (300 / 100 rows); EXC-10025 top in ACCESS (67.6, High) |
 | RAG eval | **7/7** · retrieval hit rate 1.0 · citation accuracy 0.90 · groundedness 0.925 · 3.2 s avg (Vector Search + LLM) |
 | Agent eval | **7/7** · 2.2 s average latency (template response) |
-| Tests | 347 pytest tests (unit + agent, about 5 s, no Spark); 09 runs them in the workspace + 24 integration checks + 4 negative agent tests → `monitoring.test_runs` |
+| Tests | 348 pytest tests (unit + agent, about 5 s, no Spark); 09 runs them in the workspace + 24 integration checks + 4 negative agent tests → `monitoring.test_runs` |
 
 Details: [`docs/evaluation.md`](docs/evaluation.md), [`docs/model_card.md`](docs/model_card.md).
 
