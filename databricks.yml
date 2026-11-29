@@ -1,0 +1,52 @@
+# databricks.yml — Databricks Asset Bundle root (REQ-V10, ADR-032).
+#
+#   databricks bundle validate -t dev
+#   databricks bundle deploy   -t dev
+#   databricks bundle run      -t dev examiner_job
+#
+# Workspace host: not written in this file. The CLI reads it from the DATABRICKS_HOST
+# environment variable (CI) or from your CLI profile (local: `databricks auth login --host <url>`).
+# For Free Edition the host is https://<your-workspace>.cloud.databricks.com.
+
+bundle:
+  name: examiner-compliance
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for all Examiner schemas
+    default: examiner_compliance
+  as_of_date:
+    description: Reproducible demo date (ADR-012)
+    default: "2026-12-02"
+  period:
+    description: Control test period (YYYY-MM) = the previous month of as_of_date
+    default: "2026-11"
+  warehouse_id:
+    description: SQL warehouse for the AI/BI dashboards, looked up by its name
+    lookup:
+      warehouse: "Serverless Starter Warehouse"   # the default warehouse name in Free Edition
+  prod_service_principal:
+    description: Application ID of the service principal the prod job runs as (Designed)
+    default: "00000000-0000-0000-0000-000000000000"
+
+targets:
+  # dev: Free Edition. Development mode prefixes resource names with [dev <user>] and pauses
+  # schedules, so a deploy never disturbs anyone else.
+  dev:
+    mode: development
+    default: true
+
+  # prod: Designed (Free Edition has one workspace and no service principals for jobs).
+  # A separate workspace and catalog, files under /Shared, and the job runs as a service
+  # principal, not as a person. Deployed only by CI after a manual approval (ci.yml).
+  prod:
+    mode: production
+    variables:
+      catalog: examiner_compliance_prod
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    run_as:
+      service_principal_name: ${var.prod_service_principal}

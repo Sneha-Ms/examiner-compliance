@@ -308,3 +308,89 @@ new ADR and mark the old one "Superseded by ADR-xxx".
   template` in `gold_examiner_summary` and the eval shows which path produced each response.
   Production: an LLM could write a short executive summary at the top (validated the same way)
   instead of rewriting the whole response.
+
+### ADR-029 — PII column masks
+- **Context:** REQ-V04 asks for a column mask on PII. Silver is rebuilt by `merge_latest()`, which
+  compares every target column with the source. Delta time travel is not supported on a table with
+  a table-level column mask (Databricks docs, "Row filters and column masks").
+- **Decision:**
+  - Masks on the 4 PII columns of Silver: `silver_customer_account.customer_name, email,
+    date_of_birth` and `silver_employee_access.employee_name`. Functions in `reference`:
+    `mask_pii_string` (else `***MASKED***`) and `mask_pii_date` (else NULL: a DATE column cannot hold text).
+  - Clear values for the group `pii_readers` and for the **pipeline identity**
+    (`governance.yml → pipeline_identity`, blank = the user who runs 08; prod = the job's service
+    principal). The pipeline identity must see clear values: a masked target value looks changed to
+    the MERGE, so every rerun would update every row. 08 and 09 rerun the MERGE after the masks and
+    assert 0 inserted / 0 updated.
+  - The mask body uses built-ins only (`is_account_group_member`, `current_user`): MERGE does not
+    support masks with nested functions.
+  - Bronze is not masked: no analyst, manager or agent has any Bronze grant (ADR-030). Bronze PII
+    columns are tagged `pii=true`.
+  - Record-level lineage of the masked tables resolves through Bronze, not time travel: Bronze is
+    insert-only (MERGE on `record_hash`), so `hash=` in `lineage_ref` always finds the exact source
+    row. The evidence tables (Gold) have no mask, so time travel on them works. `DESCRIBE HISTORY`
+    still works on the masked tables (08 checks it), so 04 keeps writing `@v<version>`.
+  - Demo: one user cannot query as another, so `reference.pii_mask_preview(value, reader, in_group)`
+    is the same rule with the reader as a parameter (a unit test checks both bodies match).
+  - Row filter on `business_unit`: Designed (SQL in `docs/governance.md` §5).
+- **Consequence:** PII is masked for everyone except named readers and the pipeline, with no effect
+  on idempotency. Time travel on the two masked Silver tables needs the mask dropped by an owner
+  (audited), or ABAC policies in production (time travel with ABAC is in Beta on DBR 19).
+
+### ADR-030 — Governance as one SQL file, GRANTs Designed when groups are missing
+- **Context:** Free Edition has no account console and no SCIM, so groups may not be creatable, and
+  UC grants need account-level principals.
+- **Decision:**
+  - All governance DDL is in `notebooks/sql/governance.sql` (sections comments, owners, tags,
+    retention, agent_views, masks, grants), run by 08 through `examiner.governance` (`${...}`
+    placeholders, every value checked against a safe pattern, split on `;`).
+  - 08 first tries to create the 5 groups (`databricks-sdk`). If that fails, the grants section is
+    skipped and printed as **Designed**; if a GRANT itself fails, that statement is Designed. An
+    error in any other section stops 08.
+  - Owner = the user who runs 08 (Free Edition). Production: a group (`data_engineer`).
+  - Least privilege: analysts get no Bronze; the agent's service principal gets SELECT only on Gold,
+    ML and serving (the PII-free views `serving.v_agent_control_catalogue`,
+    `serving.v_agent_compliance_issues` and `policy_chunks`), nothing on Bronze or Silver. The
+    prototype tools still read the two Silver tables directly (they run as the user); pointing them
+    at the views is a table-name change in production.
+  - Retention: `delta.logRetentionDuration` and `delta.deletedFileRetentionDuration` = 2,555 days on
+    evidence, exceptions, the examiner summary and the agent audit log.
+- **Consequence:** The same file is the deliverable (DEL-02), the runbook and the test subject (unit
+  tests check the matrix). Whether the GRANTs ran or are Designed is printed by 08.
+
+### ADR-031 — Dashboard data: one Gold table with ALL rows, one view per widget
+- **Decision:**
+  - `gold_compliance_dashboard` grain = period × control × business unit, plus a `business_unit =
+    'ALL'` row per period × control. Control-level measures (controls_evaluated = 1,
+    controls_failed, exception_rate) are only meaningful on ALL rows; unit rows have 0 / 0 / NULL
+    there, so a SUM over all rows still counts each control once. Repeat = `repeat_count_12m ≥ 1`;
+    overdue = the linked issue `is_overdue`; trend = change from the month before (NULL if that month
+    was not tested). Written with `replaceWhere` on the periods (08 writes twice and compares).
+  - `monitoring.model_metrics`: full refresh from the UC registry with `MlflowClient` (one row per
+    version, champion flagged). The registry is the source of truth.
+  - One SQL view per widget (`gold.v_dash_*`, `monitoring.v_platform_*`) in
+    `resources/dashboards/*.sql`, created by 08. A widget is `SELECT * FROM <view>`.
+  - The AI/BI dashboards are built in the UI from the views and exported to
+    `resources/dashboards/*.lvdash.json` (manual step; the bundle block is ready, commented).
+    *Update 2026-11-29:* exported and enabled; `bundle deploy -t dev` creates both dashboards.
+- **Consequence:** The widget logic is versioned, tested and visible in UC lineage; the dashboard
+  JSON only holds layout. A Genie space (Designed) can use the same views.
+
+### ADR-032 — Asset Bundle, job and CI
+- **Decision:**
+  - `databricks.yml`: targets `dev` (default, development mode) and `prod` (Designed: other catalog,
+    `/Shared` root path, `run_as` a service principal). The host is not in the file: the CLI takes
+    it from `DATABRICKS_HOST` or the CLI profile. `warehouse_id` is looked up by name.
+  - `resources/examiner_job.yml`: serverless notebook tasks 02 → 09 in a linear DAG (one task at a
+    time, below the limit of 5), job parameters `catalog`, `as_of_date`, `period` → widgets,
+    `max_concurrent_runs: 1`, 2-hour timeout, email-on-failure as a commented example. 00 and 01
+    stay manual (setup, demo reset).
+  - Every job notebook runs unattended: all widgets have defaults; 07 skips the review cell when
+    `reviewer` is blank (a job never approves anything).
+  - `09_tests` runs the repo's pytest suite in the workspace with `pytest.main()`, then integration
+    and negative checks, writes `monitoring.test_runs` and fails the task on any FAIL.
+  - `.github/workflows/ci.yml`: pytest on Python 3.11 on push and PR; `bundle validate` only when
+    the `DATABRICKS_HOST` and `DATABRICKS_TOKEN` secrets exist (else a notice); a commented
+    `deploy -t prod` job behind a GitHub environment with required reviewers.
+- **Consequence:** One command deploys the job; CI stays green on forks without secrets; the
+  production path (approval, service principal, separate catalog) is written down and ready.

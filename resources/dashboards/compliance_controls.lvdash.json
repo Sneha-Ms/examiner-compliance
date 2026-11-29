@@ -1,0 +1,1212 @@
+{
+  "datasets": [
+    {
+      "name": "d38b6549",
+      "displayName": "Examiner Compliance Control Status Overview",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.gold.v_dash_control_status",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    },
+    {
+      "name": "db33b906",
+      "displayName": "Examiner Compliance Exception Rate Analysis Dataset",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.gold.v_dash_exception_rate_vs_threshold",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    },
+    {
+      "name": "1b5f0815",
+      "displayName": "High Risk Examiner Compliance Exceptions Overview",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.gold.v_dash_high_risk_exceptions order by risk_score desc",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    },
+    {
+      "name": "7856cd5d",
+      "displayName": "examiner compliance exceptions overview by business domain",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.gold.v_dash_exceptions_by_bu_domain",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    },
+    {
+      "name": "0855a347",
+      "displayName": "examiner compliance repeat exceptions overview",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.gold.v_dash_repeat_exceptions",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    },
+    {
+      "name": "220d91fe",
+      "displayName": "Overdue Remediation Compliance Overview Dataset",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.gold.v_dash_overdue_remediation order by days_overdue desc",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    },
+    {
+      "name": "0aa8f365",
+      "displayName": "Examiner Evidence Completeness Overview Dataset",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.gold.v_dash_evidence_completeness",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ea121ef7",
+      "displayName": "Examiner Compliance Exception Trend Insights",
+      "config": {
+        "version": "1.1",
+        "source": "select * from examiner_compliance.gold.v_dash_exception_trend",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "name": "77625e3b",
+      "displayName": "Compliance Controls Dashboard",
+      "layout": [
+        {
+          "widget": {
+            "name": "8028b9f5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d38b6549",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "sum(controls_evaluated)",
+                      "expression": "SUM(`controls_evaluated`)"
+                    },
+                    {
+                      "name": "sum(controls_passed)",
+                      "expression": "SUM(`controls_passed`)"
+                    },
+                    {
+                      "name": "sum(controls_failed)",
+                      "expression": "SUM(`controls_failed`)"
+                    },
+                    {
+                      "name": "sum(exceptions)",
+                      "expression": "SUM(`exceptions`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Controls Evaluated, Passed, Failed by Period"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "group"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "period",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fields": [
+                    {
+                      "fieldName": "sum(controls_evaluated)",
+                      "displayName": "Evaluated"
+                    },
+                    {
+                      "fieldName": "sum(controls_passed)",
+                      "displayName": "Passed"
+                    },
+                    {
+                      "fieldName": "sum(controls_failed)",
+                      "displayName": "Failed"
+                    },
+                    {
+                      "fieldName": "sum(exceptions)",
+                      "displayName": "Exceptions"
+                    }
+                  ],
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "period_filter",
+            "queries": [
+              {
+                "name": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec3514b2142483ad3db71d439c8e_period",
+                "query": {
+                  "datasetName": "d38b6549",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "period_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec3664fe1406a04587a083411242_period",
+                "query": {
+                  "datasetName": "db33b906",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "period_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec36703e16188e9f284d2e122353_period",
+                "query": {
+                  "datasetName": "1b5f0815",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "period_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec368a8514aeb3da4b506fc7fd76_period",
+                "query": {
+                  "datasetName": "7856cd5d",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "period_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec36948a147dad46d861abb4c156_period",
+                "query": {
+                  "datasetName": "0855a347",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "period_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec36b7ed1a9eae4b878d01669777_period",
+                "query": {
+                  "datasetName": "0aa8f365",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "period_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec36cd1011df8dd182e8631915d6_period",
+                "query": {
+                  "datasetName": "ea121ef7",
+                  "fields": [
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "period_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Period"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "period",
+                    "queryName": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec3514b2142483ad3db71d439c8e_period"
+                  },
+                  {
+                    "fieldName": "period",
+                    "queryName": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec3664fe1406a04587a083411242_period"
+                  },
+                  {
+                    "fieldName": "period",
+                    "queryName": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec36703e16188e9f284d2e122353_period"
+                  },
+                  {
+                    "fieldName": "period",
+                    "queryName": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec368a8514aeb3da4b506fc7fd76_period"
+                  },
+                  {
+                    "fieldName": "period",
+                    "queryName": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec36948a147dad46d861abb4c156_period"
+                  },
+                  {
+                    "fieldName": "period",
+                    "queryName": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec36b7ed1a9eae4b878d01669777_period"
+                  },
+                  {
+                    "fieldName": "period",
+                    "queryName": "dashboards/01f1ec34cd5c17d686661df8770bcb80/datasets/01f1ec36cd1011df8dd182e8631915d6_period"
+                  }
+                ]
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "2026-11"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "exceptions_by_bu_domain",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "7856cd5d",
+                  "fields": [
+                    {
+                      "name": "control_domain",
+                      "expression": "`control_domain`"
+                    },
+                    {
+                      "name": "business_unit",
+                      "expression": "`business_unit`"
+                    },
+                    {
+                      "name": "sum(exceptions)",
+                      "expression": "SUM(`exceptions`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Exceptions by Business Unit and Domain"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "stack"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "business_unit",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(exceptions)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "control_domain",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "evidence_completeness",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "0aa8f365",
+                  "fields": [
+                    {
+                      "name": "sum(gap_rows)",
+                      "expression": "SUM(`gap_rows`)"
+                    },
+                    {
+                      "name": "control_id",
+                      "expression": "`control_id`"
+                    },
+                    {
+                      "name": "avg(avg_evidence_completeness)",
+                      "expression": "AVG(`avg_evidence_completeness`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Evidence Completeness by Control"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "control_id",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(avg_evidence_completeness)",
+                  "format": {
+                    "type": "number-percent"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "extra": [
+                  {
+                    "fieldName": "sum(gap_rows)",
+                    "displayName": "Gap Rows"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "exception_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ea121ef7",
+                  "fields": [
+                    {
+                      "name": "control_id",
+                      "expression": "`control_id`"
+                    },
+                    {
+                      "name": "trend_delta",
+                      "expression": "`trend_delta`"
+                    },
+                    {
+                      "name": "period",
+                      "expression": "`period`"
+                    },
+                    {
+                      "name": "sum(exception_count)",
+                      "expression": "SUM(`exception_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Exception Trend by Period"
+                }
+              },
+              "version": 3,
+              "mark": {
+                "layout": "group"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "period",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(exception_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "control_id",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "extra": [
+                  {
+                    "fieldName": "trend_delta",
+                    "displayName": "Trend Delta"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "exception_rate_vs_threshold",
+            "queries": [
+              {
+                "name": "combo_primary_1",
+                "query": {
+                  "datasetName": "db33b906",
+                  "fields": [
+                    {
+                      "name": "control_id",
+                      "expression": "`control_id`"
+                    },
+                    {
+                      "name": "avg(exception_rate)",
+                      "expression": "AVG(`exception_rate`)"
+                    },
+                    {
+                      "name": "test_status",
+                      "expression": "`test_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "combo_primary_2",
+                "query": {
+                  "datasetName": "db33b906",
+                  "fields": [
+                    {
+                      "name": "control_id",
+                      "expression": "`control_id`"
+                    },
+                    {
+                      "name": "avg(threshold)",
+                      "expression": "AVG(`threshold`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Exception Rate vs Threshold by Control"
+              },
+              "version": 2,
+              "widgetType": "combo",
+              "encodings": {
+                "x": {
+                  "fieldName": "control_id",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "layers": [
+                    {
+                      "encodings": {
+                        "value": {
+                          "fieldName": "avg(exception_rate)",
+                          "displayName": "Exception Rate"
+                        },
+                        "color": {
+                          "fieldName": "test_status",
+                          "scale": {
+                            "type": "categorical"
+                          }
+                        }
+                      },
+                      "visual": "bar",
+                      "queryName": "combo_primary_1"
+                    },
+                    {
+                      "encodings": {
+                        "value": {
+                          "fieldName": "avg(threshold)",
+                          "displayName": "Threshold"
+                        }
+                      },
+                      "visual": "line",
+                      "queryName": "combo_primary_2"
+                    }
+                  ],
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_controls_evaluated",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d38b6549",
+                  "fields": [
+                    {
+                      "name": "sum(controls_evaluated)",
+                      "expression": "SUM(`controls_evaluated`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Controls Evaluated"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(controls_evaluated)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_controls_passed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d38b6549",
+                  "fields": [
+                    {
+                      "name": "sum(controls_passed)",
+                      "expression": "SUM(`controls_passed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Controls Passed"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(controls_passed)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_controls_failed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d38b6549",
+                  "fields": [
+                    {
+                      "name": "sum(controls_failed)",
+                      "expression": "SUM(`controls_failed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Controls Failed"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(controls_failed)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_exceptions",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d38b6549",
+                  "fields": [
+                    {
+                      "name": "sum(exceptions)",
+                      "expression": "SUM(`exceptions`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Exceptions"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(exceptions)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "repeat_exceptions",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "0855a347",
+                  "fields": [
+                    {
+                      "name": "control_id",
+                      "expression": "`control_id`"
+                    },
+                    {
+                      "name": "sum(repeat_exception_count)",
+                      "expression": "SUM(`repeat_exception_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Repeat Exceptions by Control"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "control_id",
+                  "displayName": "control_id",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(repeat_exception_count)",
+                  "displayName": "Repeat Exceptions",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "control_id",
+                  "displayName": "control_id",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "high_risk_exceptions",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1b5f0815",
+                  "fields": [
+                    {
+                      "name": "exception_id",
+                      "expression": "`exception_id`"
+                    },
+                    {
+                      "name": "control_id",
+                      "expression": "`control_id`"
+                    },
+                    {
+                      "name": "entity_id",
+                      "expression": "`entity_id`"
+                    },
+                    {
+                      "name": "business_unit",
+                      "expression": "`business_unit`"
+                    },
+                    {
+                      "name": "severity",
+                      "expression": "`severity`"
+                    },
+                    {
+                      "name": "risk_score",
+                      "expression": "`risk_score`"
+                    },
+                    {
+                      "name": "risk_band",
+                      "expression": "`risk_band`"
+                    },
+                    {
+                      "name": "recommended_priority",
+                      "expression": "`recommended_priority`"
+                    },
+                    {
+                      "name": "owner",
+                      "expression": "`owner`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "linked_issue_id",
+                      "expression": "`linked_issue_id`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "High-Risk Exceptions"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "exception_id"
+                  },
+                  {
+                    "fieldName": "control_id"
+                  },
+                  {
+                    "fieldName": "entity_id"
+                  },
+                  {
+                    "fieldName": "business_unit"
+                  },
+                  {
+                    "fieldName": "severity"
+                  },
+                  {
+                    "fieldName": "risk_score"
+                  },
+                  {
+                    "fieldName": "risk_band"
+                  },
+                  {
+                    "fieldName": "recommended_priority"
+                  },
+                  {
+                    "fieldName": "owner"
+                  },
+                  {
+                    "fieldName": "status"
+                  },
+                  {
+                    "fieldName": "linked_issue_id"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 12,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "overdue_remediation",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "220d91fe",
+                  "fields": [
+                    {
+                      "name": "issue_id",
+                      "expression": "`issue_id`"
+                    },
+                    {
+                      "name": "control_id",
+                      "expression": "`control_id`"
+                    },
+                    {
+                      "name": "issue_owner",
+                      "expression": "`issue_owner`"
+                    },
+                    {
+                      "name": "business_unit",
+                      "expression": "`business_unit`"
+                    },
+                    {
+                      "name": "target_remediation_date",
+                      "expression": "`target_remediation_date`"
+                    },
+                    {
+                      "name": "days_overdue",
+                      "expression": "`days_overdue`"
+                    },
+                    {
+                      "name": "linked_exceptions",
+                      "expression": "`linked_exceptions`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Overdue Remediation"
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "issue_id"
+                  },
+                  {
+                    "fieldName": "control_id"
+                  },
+                  {
+                    "fieldName": "issue_owner"
+                  },
+                  {
+                    "fieldName": "business_unit"
+                  },
+                  {
+                    "fieldName": "target_remediation_date"
+                  },
+                  {
+                    "fieldName": "days_overdue"
+                  },
+                  {
+                    "fieldName": "linked_exceptions"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}

@@ -62,8 +62,10 @@ examiner_compliance
 02_bronze ─► 03_silver ─► 04_controls_evidence ─► 05_risk_scoring ─► 06_rag
      ─► 07_examiner_agent ─► 08_gold_governance ─► 09_tests
 ```
-00_setup_uc and 01_generate_data run manually (demo reset). Parameters: `catalog`, `as_of_date`, `period`, `rerun=true|false`.
-Free Edition limit: ≤5 concurrent tasks, so the DAG is mostly linear.
+00_setup_uc and 01_generate_data run manually (demo reset). Job parameters: `catalog`, `as_of_date`, `period`
+(passed to the notebook widgets; every other widget keeps its default, ADR-032).
+Free Edition limit: ≤5 concurrent tasks; the DAG is linear (one task at a time), serverless,
+`max_concurrent_runs: 1`, 2-hour timeout. Deployed with the Asset Bundle (`databricks.yml`, target `dev`).
 
 Model training runs inside 05_risk_scoring in the prototype; production = separate training job.
 
@@ -127,7 +129,7 @@ no Scala/R; no SSO/SCIM, no account console; a daily quota stops compute until r
 | Groups / RBAC | GRANT scripts; groups may be limited (no account console) | Implemented where allowed, else Designed |
 | Column masks / row filters | Column mask on PII built; row filter documented | Implemented / Designed |
 | Lineage | UC lineage UI | Implemented (built in) |
-| Audit logs | System tables may be limited; own `agent_audit_log` | Simulated + Designed |
+| Audit logs | Own `agent_audit_log` + `pipeline_runs`; `system.access.audit` (readable in Free Edition, shown by 08 §6) | Implemented |
 | MLflow tracking + UC model registry | Yes | Implemented |
 | Model Serving for risk model | Batch scoring in job instead | Simulated; serving = Designed |
 | Vector Search | 1 endpoint, Delta Sync index, managed embeddings (30-min timebox) | Implemented, else TF-IDF fallback = Simulated |

@@ -1,0 +1,75 @@
+# CI for Examiner (REQ-V10, docs/operations.md §1, ADR-032).
+#
+#   push / pull request -> unit + agent tests (pytest, no Spark needed)
+#                       -> bundle validate (only when the Databricks secrets exist)
+#   prod deploy         -> commented-out example: manual approval through a GitHub environment
+#
+# Secrets (Settings -> Secrets and variables -> Actions): DATABRICKS_HOST, DATABRICKS_TOKEN.
+# Without them the validate job prints a notice and passes, so forks and first pushes stay green.
+
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install test dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Run pytest (unit + agent tests)
+        run: pytest
+
+  bundle-validate:
+    needs: tests
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      # Secrets cannot be used in an "if:" directly, so check them once and keep the answer.
+      - name: Check Databricks secrets
+        id: secrets
+        run: |
+          if [ -n "$DATABRICKS_HOST" ] && [ -n "$DATABRICKS_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::DATABRICKS_HOST / DATABRICKS_TOKEN not set: bundle validate skipped."
+          fi
+      - uses: databricks/setup-cli@main
+        if: steps.secrets.outputs.present == 'true'
+      - name: databricks bundle validate (dev)
+        if: steps.secrets.outputs.present == 'true'
+        run: databricks bundle validate -t dev
+
+  # Production deploy (Designed): runs on main only, after the tests and the validate job, and
+  # waits for a named reviewer to approve it in the GitHub environment "production"
+  # (Settings -> Environments -> production -> Required reviewers). Prod secrets belong to the
+  # service principal of the prod workspace, not to a person.
+  #
+  # deploy-prod:
+  #   if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+  #   needs: [tests, bundle-validate]
+  #   runs-on: ubuntu-latest
+  #   environment: production          # manual approval gate
+  #   env:
+  #     DATABRICKS_HOST: ${{ secrets.DATABRICKS_PROD_HOST }}
+  #     DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_PROD_CLIENT_ID }}
+  #     DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_PROD_CLIENT_SECRET }}
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: databricks/setup-cli@main
+  #     - run: databricks bundle validate -t prod
+  #     - run: databricks bundle deploy -t prod
