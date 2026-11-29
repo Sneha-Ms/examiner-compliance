@@ -184,3 +184,32 @@ def test_agent_writes_summaries_only_as_pending_review(scenario):
     for change in ({"human_review_status": "APPROVED"}, {"reviewer": "someone"}):
         with pytest.raises(ValueError):
             store.write_summary(None, "examiner_compliance", {**scenario["summary_row"], **change})
+
+
+@pytest.mark.parametrize("style", ["**{}**", "## {}", "### **{}**"])
+def test_llm_markdown_headings_are_accepted(tools, cfg, agent_cfg, rag, style):
+    """Workspace AGT-01: the LLM styled the headings as markdown and the rewrite was rejected."""
+    def llm(messages):
+        draft = messages[1]["content"].split("Draft response:\n", 1)[1]
+        lines = [style.format(ln) if ln in r.HEADINGS else ln for ln in draft.splitlines()]
+        return "\n".join(lines)
+
+    out = _examiner_with(tools, cfg, agent_cfg, rag, llm).run(REQUIRED_SCENARIO, "tester", ANALYST)
+    assert out["generation"] == "llm", out["fallback_reason"]
+    assert [h for h, _ in r.parse_sections(out["response_text"])] == r.HEADINGS
+    assert "**" not in out["response_text"] and "EXC-10025" in out["response_text"]
+
+
+def test_normalize_headings_changes_only_heading_lines():
+    text = "**Evidence Summary:**\n* [FACT] keep **bold** here\n## Not a heading\n- [FACT] x"
+    assert r.normalize_headings(text).splitlines() == [
+        "Evidence Summary:", "* [FACT] keep **bold** here", "## Not a heading", "- [FACT] x"]
+
+
+def test_markdown_headings_with_a_content_problem_are_still_rejected(tools, cfg, agent_cfg, rag):
+    def llm(messages):
+        draft = messages[1]["content"].split("Draft response:\n", 1)[1]
+        return draft.replace("Evidence Summary:", "**Evidence Summary:**").replace("ISS-301", "the issue")
+
+    out = _examiner_with(tools, cfg, agent_cfg, rag, llm).run(REQUIRED_SCENARIO, "tester", ANALYST)
+    assert out["generation"] == "template" and "ISS-301" in out["fallback_reason"]

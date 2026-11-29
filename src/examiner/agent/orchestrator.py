@@ -40,7 +40,7 @@ DONE_STATUSES = ("VALIDATED", "CLOSED")   # human-set statuses; the agent only r
 
 LLM_SYSTEM_PROMPT = """You rewrite a compliance review draft so it reads clearly. Decision support only.
 Rules:
-1. Keep exactly the 11 headings, in the same order, each on its own line.
+1. Keep exactly the 11 headings, in the same order, each on its own line, as plain text (no #, no **).
 2. Keep every bullet as a bullet ("- ") that starts with its tag: [FACT], [MODEL OUTPUT] or [RECOMMENDATION].
 3. Keep every ID, number, date and citation exactly as written. Do not add, drop or change IDs or citations.
 4. Use only facts from the draft and the tool results. Do not add new facts.
@@ -530,7 +530,7 @@ class Examiner:
                     {"role": "user", "content": f"Tool results (JSON):\n{compact}\n\nDraft response:\n{template}"}]
         required = set(r.ID_RE.findall(template))
         try:
-            text = self.llm(messages).strip()
+            text = r.normalize_headings(self.llm(messages).strip())   # "## Heading:" -> "Heading:"
             text = r.set_human_review(text, self._human_review_bullets(facts))
             problems = r.validate_response(text, allowed_cites, known_ids, required)
         except Exception as exc:  # noqa: BLE001

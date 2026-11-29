@@ -158,13 +158,22 @@ CTL-ACC-001 FAIL (239 / 18 / 0.0753 vs 0.0100) and CTL-ACC-002 FAIL (239 / 3 / 0
 EVD-10025-03 (MANAGER_ATTESTATION) under "Data or Evidence Gaps"; 11 citations, all retrieved by
 Vector Search; summary SUM-20261129T045516-7ebd26 stored as PENDING_REVIEW.
 
-The same prompt in the eval (AGT-01) fell back to the template: the LLM rewrite was rejected, and
-the validator replaced it, as designed (ADR-024). The workspace draft is about 3,500 tokens
-(more policy passages and issues than the local fake), close to `max_tokens` 4000, so the likely
-cause is a cut-off answer. The reason is in `monitoring.agent_audit_log` (`tool_name =
-'llm_narrative'`, `error`). Since this run, `llm.py` names a cut-off answer explicitly
-("answer cut off at max_tokens=…"). Most of the scenario latency is likely the LLM
-rewriting the full draft (the per-step `latency_ms` is in the audit log).
+The same prompt in the eval (AGT-01) fell back to the template: the LLM rewrite was rejected and
+the validator replaced it, as designed (ADR-024). The audit log (`tool_name = 'llm_narrative'`) shows why:
+
+| Request | Case | LLM step latency_ms | Result |
+|---|---|---|---|
+| REQ-20261129T045516-7ebd26 | 07 §1 scenario | 77,829 | accepted |
+| REQ-20261129T045707-2310fa | AGT-01 | 60,945 | rejected: "headings are not the 11 required headings in order: ['Human Review Required:']", IDs missing |
+| REQ-20261129T045838-b30f85 | AGT-05 | 12,030 | accepted |
+| REQ-20261129T045900-cf24cb | AGT-07 | 7,379 | accepted |
+
+The reply was full length (61 s), but only one heading was recognised. The model had most likely styled the headings
+as markdown (`**Evidence Summary:**`, `## …`). The parser did not see them, so the rebuilt text
+held only the Human Review section. Fix (2026-11-29): `normalize_headings()` strips markdown from
+heading lines only, before validation, and the prompt asks for plain headings. Content checks are
+unchanged (tests: markdown headings accepted; markdown headings + a dropped ID still rejected).
+The LLM step is about 80% of the scenario latency (78 s of 97 s).
 
 Unit tests behind the eval (`tests/agent/`, `tests/unit/test_rag_*.py`): guardrail refusals and
 non-refusals, input validators, the scope parser, the tools against the fake Db (found: false, PII
@@ -193,7 +202,7 @@ to reject it) and the orchestrator end to end.
 - **Vector Search scores sit in a narrow band** (0.46 for an unrelated question, 0.61–0.80 for the
   required ones). The cut-off has a margin of 0.075 each side on this small set.
 - **The LLM rewrite of the full response is slow and can be rejected.** It rewrites ~3,500 tokens
-  (≈ 75 s) and changes little; when it fails validation the template is used (the eval case still
+  (61–78 s) and changes little; when it fails validation the template is used (the eval case still
   passes, because the template is validated too).
 
 ## 4. Production evaluation design (Designed)

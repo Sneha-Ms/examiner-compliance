@@ -75,6 +75,17 @@ def section_text(text: str, heading: str) -> str:
     return ""
 
 
+def normalize_headings(text: str) -> str:
+    """Strip markdown from heading lines only: "## Evidence Summary:" or "**Evidence Summary:**"
+    becomes "Evidence Summary:". LLMs often style headings this way; without this the parser
+    does not see the heading. Other lines (bullets, text) are not changed."""
+    out = []
+    for line in text.splitlines():
+        plain = re.sub(r"^#+\s*", "", line.strip()).replace("**", "").replace("__", "").strip()
+        out.append(plain if any(plain.startswith(h) for h in HEADINGS) else line)
+    return "\n".join(out)
+
+
 def set_human_review(text: str, bullets: list[str]) -> str:
     """Replace the Human Review section with the code's fixed line and bullets."""
     rebuilt = []
