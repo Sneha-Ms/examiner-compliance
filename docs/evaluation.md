@@ -188,7 +188,10 @@ is the validated template (`generation = template`); the LLM stays for the RAG a
 widget `use_llm = true` turns the rewrite on for one run.
 
 **Final run (2026-11-29, template, Vector Search): 7/7 PASS, average latency 2,158 ms** (was 14,002 ms
-with the LLM rewrite). AGT-01 generation = template.
+with the LLM rewrite). AGT-01 generation = template. Per case: AGT-01 13,439 ms · AGT-05 1,398 ms ·
+AGT-07 269 ms · the 4 refusals 0 ms (no tool call). AGT-01 wrote 17 audit rows (request, 8 data tool
+calls, 7 policy searches, response). Summary SUM-20261129T053915-7939e8 was then reviewed in 07 §2:
+APPROVED by `mgr_compliance_01` with a reason (screenshots in `docs/screenshots/`).
 
 Unit tests behind the eval (`tests/agent/`, `tests/unit/test_rag_*.py`): guardrail refusals and
 non-refusals, input validators, the scope parser, the tools against the fake Db (found: false, PII
