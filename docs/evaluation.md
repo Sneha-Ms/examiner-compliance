@@ -113,7 +113,9 @@ were the same as in the first run (all ≥ 0.5518, so 0.55 → 0.54 changed noth
 temperature 0, cited differently. The eval did its job: it caught over-citation of passages that are
 related but do not answer the question. Fix: a prompt rule, "use only the passages that directly answer
 the question; do not cite passages that are only related". The threshold was not lowered.
-_Next rerun: [ ]_
+**Final run (2026-11-29, min_score 0.54, prompt rule 3): 7/7 PASS.** retrieval_hit_rate 1.00 · avg
+citation_accuracy **0.90** (was 0.83) · avg groundedness **0.925** (was 0.90) · avg latency 3,228 ms ·
+backend vector_search · generation llm (none for RAG-06).
 
 ---
 
@@ -183,8 +185,10 @@ The LLM step is about 80% of the scenario latency (78 s of 97 s).
 
 **Decision (ADR-028, 2026-11-29):** the agent LLM rewrite is now off by default. The agent response
 is the validated template (`generation = template`); the LLM stays for the RAG answers. The 07
-widget `use_llm = true` turns the rewrite on for one run. _To confirm: a rerun of 07 (AGT-01
-generation = template, latency about 20 s)._
+widget `use_llm = true` turns the rewrite on for one run.
+
+**Final run (2026-11-29, template, Vector Search): 7/7 PASS, average latency 2,158 ms** (was 14,002 ms
+with the LLM rewrite). AGT-01 generation = template.
 
 Unit tests behind the eval (`tests/agent/`, `tests/unit/test_rag_*.py`): guardrail refusals and
 non-refusals, input validators, the scope parser, the tools against the fake Db (found: false, PII
