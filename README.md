@@ -113,7 +113,7 @@ Labels from [`docs/specs.md`](docs/specs.md): **Implemented** = runs in the Free
 | Groups + least-privilege GRANTs | Implemented if Free Edition allows the groups, else Designed | 08 §4 prints which |
 | Row filter by business unit | Designed | SQL in `docs/governance.md` §5 |
 | Lineage (UC) + record lineage (`lineage_ref`) | Implemented | |
-| Audit: agent audit log, pipeline runs | Implemented | `system.access.audit` shown if readable, else Designed |
+| Audit: agent audit log, pipeline runs, `system.access.audit` | Implemented | 08 §6 shows the last 20 Unity Catalog events on the catalog (getTable, updateTables, …) |
 | Retention + evidence versioning (time travel) | Implemented | 7-year Delta retention on evidence, exceptions, summaries, audit log |
 | Workflows job (8 tasks, parameters) | Implemented | `resources/examiner_job.yml` |
 | Asset Bundle (dev) / prod target | Implemented / Designed | `databricks.yml` |

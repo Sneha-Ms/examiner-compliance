@@ -133,7 +133,7 @@ row the source sent, unchanged. 08 §5 resolves `EVD-10025-01` this way after th
 | Every agent prompt (emails masked), tool call, input, output hash, latency, status | `monitoring.agent_audit_log` (append-only, 7-year retention) | Implemented |
 | Human review decision (who, when, why) | `gold.gold_examiner_summary` + a `record_human_review` audit row | Implemented |
 | Every pipeline step (rows, status, error) | `monitoring.pipeline_runs` | Implemented |
-| Data access (who read / changed which table) | `system.access.audit` (UC audit system table) | 08 §6 shows the last 20 events for the catalog if readable; else Designed |
+| Data access (who read / changed which table) | `system.access.audit` (UC audit system table) | Implemented: readable in Free Edition; 08 §6 shows the last 20 events on the catalog (user, service, action, object, status) |
 | LLM payloads, token usage | AI Gateway inference tables on the serving endpoint | Designed |
 
 ## 8. Retention and evidence versioning — Implemented

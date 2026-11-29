@@ -129,7 +129,7 @@ no Scala/R; no SSO/SCIM, no account console; a daily quota stops compute until r
 | Groups / RBAC | GRANT scripts; groups may be limited (no account console) | Implemented where allowed, else Designed |
 | Column masks / row filters | Column mask on PII built; row filter documented | Implemented / Designed |
 | Lineage | UC lineage UI | Implemented (built in) |
-| Audit logs | Own `agent_audit_log` + `pipeline_runs`; `system.access.audit` shown by 08 if readable | Implemented (own logs); system audit Implemented if readable, else Designed |
+| Audit logs | Own `agent_audit_log` + `pipeline_runs`; `system.access.audit` (readable in Free Edition, shown by 08 §6) | Implemented |
 | MLflow tracking + UC model registry | Yes | Implemented |
 | Model Serving for risk model | Batch scoring in job instead | Simulated; serving = Designed |
 | Vector Search | 1 endpoint, Delta Sync index, managed embeddings (30-min timebox) | Implemented, else TF-IDF fallback = Simulated |
