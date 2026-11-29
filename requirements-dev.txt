@@ -1,3 +1,6 @@
 # Local development and CI (unit tests). Databricks serverless already has these.
 pytest>=7
 pyyaml>=6
+# Risk model tests (tests/unit/test_scoring.py skips the model test if they are missing)
+scikit-learn>=1.2
+pandas>=1.5

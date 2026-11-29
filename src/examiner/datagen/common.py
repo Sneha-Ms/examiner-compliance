@@ -149,11 +149,14 @@ def random_name(rng: random.Random) -> tuple[str, str]:
 
 
 def ddl_columns(ddl: str) -> list[str]:
-    """'a STRING, b DECIMAL(18,2)' -> ['a', 'b'] (commas inside brackets are ignored)."""
+    """'a STRING, b DECIMAL(18,2), c MAP<STRING, STRING>' -> ['a', 'b', 'c'].
+
+    Commas inside (...) or <...> are part of a type, not a column separator.
+    """
     depth, parts, current = 0, [], ""
     for ch in ddl:
-        depth += ch == "("
-        depth -= ch == ")"
+        depth += ch in "(<"
+        depth -= ch in ")>"
         if ch == "," and depth == 0:
             parts.append(current)
             current = ""

@@ -8,6 +8,8 @@ ID, acceptance criteria and a status label.
 - `Simulated`: works, but with a stand-in (for example a log table instead of an email alert).
 - `Designed`: documented for production only; not built.
 - `TODO`: not started yet.
+- `¹` Built and verified in a local run (Spark 3.5 + Delta 3.2, ANSI mode on; the real notebooks
+  04 and 05; MLflow with a local SQLite registry in place of Unity Catalog). Pending the workspace run.
 
 Priority: **M** = must have for the demo, **S** = should have, **C** = could have.
 
@@ -70,9 +72,9 @@ issue and never takes external action without human review.
 
 | ID | Requirement | Acceptance criteria | Pri | Status |
 |---|---|---|---|---|
-| REQ-G01 | `gold_control_test_results` | control_id, test_run_id, population_count, exception_count, exception_rate, threshold, test_status, executed_at | M | TODO |
-| REQ-G02 | `gold_compliance_exceptions` | exception_id, control_id, entity_id, description, severity, risk_score, evidence_ref, owner, status, created_at | M | TODO |
-| REQ-G03 | `gold_compliance_evidence` | evidence_id, exception_id, source_table, source_record_id, evidence_summary, evidence_timestamp, lineage_ref | M | TODO |
+| REQ-G01 | `gold_control_test_results` | control_id, test_run_id, population_count, exception_count, exception_rate, threshold, test_status, executed_at | M | Implemented¹ |
+| REQ-G02 | `gold_compliance_exceptions` | exception_id, control_id, entity_id, description, severity, risk_score, evidence_ref, owner, status, created_at | M | Implemented¹ |
+| REQ-G03 | `gold_compliance_evidence` | evidence_id, exception_id, source_table, source_record_id, evidence_summary, evidence_timestamp, lineage_ref | M | Implemented¹ |
 | REQ-G04 | `gold_compliance_dashboard` | control results, exception trends, severity, business unit, repeats, overdue remediation, evidence completeness | M | TODO |
 | REQ-G05 | `gold_examiner_summary` | review scope, controls evaluated, key findings, high-risk exceptions, remediation status, evidence gaps, human-review status | M | TODO |
 
@@ -80,36 +82,36 @@ issue and never takes external action without human review.
 
 | ID | Requirement | Acceptance criteria | Pri | Status |
 |---|---|---|---|---|
-| REQ-C01 | Metadata-driven engine | One engine runs all controls from `silver_control_catalogue` + `config/control_rules.yml`; no notebook per control | M | TODO |
-| REQ-C02 | Control definition fields | ID, name, population, logic, threshold, severity, frequency, owner, policy reference, remediation action | M | TODO |
-| REQ-C03 | Six controls | CTL-TXN-001, CTL-TXN-002 (structuring + high-risk geography), CTL-TXN-003, CTL-ACC-001, CTL-ACC-002, CTL-REG-001 (see `controls_spec.md`) | M | TODO |
-| REQ-C04 | Load active controls only | Inactive control CTL-PRV-001 is skipped | M | TODO |
-| REQ-C05 | Population and exception counts | Written to `gold_control_test_results` | M | TODO |
-| REQ-C06 | Exception records with severity | Written to `gold_compliance_exceptions` | M | TODO |
-| REQ-C07 | Exceptions linked to evidence | Every exception has ≥1 evidence row | M | TODO |
-| REQ-C08 | Historical results kept | Each run appends with a new `test_run_id`; `is_latest` flag | M | TODO |
-| REQ-C09 | Rerun for a selected period | Job parameter `period=YYYY-MM` reruns that period only | M | TODO |
-| REQ-C10 | Critical-exception notification | Rows written to `monitoring.notifications` (Simulated); production design = webhook / email via Workflows | S | TODO |
+| REQ-C01 | Metadata-driven engine | One engine runs all controls from `silver_control_catalogue` + `config/control_rules.yml`; no notebook per control | M | Implemented¹ |
+| REQ-C02 | Control definition fields | ID, name, population, logic, threshold, severity, frequency, owner, policy reference, remediation action | M | Implemented¹ |
+| REQ-C03 | Six controls | CTL-TXN-001, CTL-TXN-002 (structuring + high-risk geography), CTL-TXN-003, CTL-ACC-001, CTL-ACC-002, CTL-REG-001 (see `controls_spec.md`) | M | Implemented¹ |
+| REQ-C04 | Load active controls only | Inactive control CTL-PRV-001 is skipped | M | Implemented¹ |
+| REQ-C05 | Population and exception counts | Written to `gold_control_test_results` | M | Implemented¹ |
+| REQ-C06 | Exception records with severity | Written to `gold_compliance_exceptions` | M | Implemented¹ |
+| REQ-C07 | Exceptions linked to evidence | Every exception has ≥1 evidence row | M | Implemented¹ |
+| REQ-C08 | Historical results kept | Each run appends with a new `test_run_id`; `is_latest` flag | M | Implemented¹ |
+| REQ-C09 | Rerun for a selected period | Job parameter `period=YYYY-MM` reruns that period only | M | Implemented¹ |
+| REQ-C10 | Critical-exception notification | Rows written to `monitoring.notifications` (Simulated); production design = webhook / email via Workflows | S | Simulated¹ (table rows; real alert Designed) |
 
 ## 6. Risk scoring and ML (assessment §6)
 
 | ID | Requirement | Acceptance criteria | Pri | Status |
 |---|---|---|---|---|
-| REQ-R01 | Feature table | `features.exception_features` with the nine factors | M | TODO |
-| REQ-R02 | Rule score | Weighted score 0–100 from `config/scoring.yml` | M | TODO |
-| REQ-R03 | ML model | Logistic regression or GBM trained on historical review outcomes; tracked in MLflow; registered in UC with alias `champion` | M | TODO |
-| REQ-R04 | Hybrid score | `0.6 × rule + 0.4 × ML × 100`; CRITICAL severity floor at High band | M | TODO |
-| REQ-R05 | Output fields | exception_id, risk_score, risk_band, top_risk_factors, recommended_priority, model_or_rule_version, scoring_timestamp, human_review_required | M | TODO |
-| REQ-R06 | Model card | Purpose, features, training/calibration, evaluation, explainability, limitations, false positives, human review | M | TODO |
-| REQ-R07 | No auto-closure | Scoring code has no write path to issue status (test proves it) | M | TODO |
+| REQ-R01 | Feature table | `features.exception_features` with the nine factors | M | Implemented¹ |
+| REQ-R02 | Rule score | Weighted score 0–100 from `config/scoring.yml` | M | Implemented¹ |
+| REQ-R03 | ML model | Logistic regression or GBM trained on historical review outcomes; tracked in MLflow; registered in UC with alias `champion` | M | Implemented¹ |
+| REQ-R04 | Hybrid score | `0.6 × rule + 0.4 × ML × 100`; CRITICAL severity floor at High band | M | Implemented¹ |
+| REQ-R05 | Output fields | exception_id, risk_score, risk_band, top_risk_factors, recommended_priority, model_or_rule_version, scoring_timestamp, human_review_required | M | Implemented¹ |
+| REQ-R06 | Model card | Purpose, features, training/calibration, evaluation, explainability, limitations, false positives, human review | M | Implemented |
+| REQ-R07 | No auto-closure | Scoring code has no write path to issue status (test proves it) | M | Implemented¹ |
 
 ## 7. Evidence assembly (assessment §7)
 
 | ID | Requirement | Acceptance criteria | Pri | Status |
 |---|---|---|---|---|
-| REQ-E01 | Evidence content | source record, control logic applied, expected condition, actual condition, variance, timestamps, related records, policy reference, completeness, review status | M | TODO |
-| REQ-E02 | Traceability | Each evidence row resolves to a Silver row and its Bronze `record_hash` + `batch_id` + Delta version | M | TODO |
-| REQ-E03 | Evidence gaps | Missing expected evidence is recorded as a GAP row; completeness % calculated | M | TODO |
+| REQ-E01 | Evidence content | source record, control logic applied, expected condition, actual condition, variance, timestamps, related records, policy reference, completeness, review status | M | Implemented¹ |
+| REQ-E02 | Traceability | Each evidence row resolves to a Silver row and its Bronze `record_hash` + `batch_id` + Delta version | M | Implemented¹ |
+| REQ-E03 | Evidence gaps | Missing expected evidence is recorded as a GAP row; completeness % calculated | M | Implemented¹ |
 
 ## 8. RAG compliance assistant (assessment §8)
 

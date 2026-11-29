@@ -1,0 +1,493 @@
+# control_rules.yml — technical logic of each control (ADR-004).
+#
+# Business metadata (name, owner, severity, threshold, policy, active_flag) comes from
+# silver.silver_control_catalogue. This file holds only the technical logic, keyed by
+# control_id. The engine joins the two at run time. To add a control: one catalogue row
+# + one block here. No new notebook.
+#
+# SQL templates may use ONLY these parameters (src/examiner/controls/rules.py rejects others):
+#   {catalog}  {period_start}  {period_end}  {as_of_date}
+#
+# How the engine uses one control block:
+#   1. population_count = count(DISTINCT entity_id_expr) over population_sql
+#   2. each sub-rule query runs as:  WITH population AS (<population_sql>) <exception_sql>
+#      The sub-rules of one control are combined with UNION ALL.
+#   3. the expressions (entity_id_expr, actual_condition_expr, ...) are evaluated on the
+#      rows that exception_sql returns. Every row must also carry bronze_batch_id and
+#      bronze_record_hash (lineage), or NULL for reference tables.
+#   4. one exception per (control_id, entity_id, period). If an entity fails several
+#      sub-rules, exception_subtype lists them by priority (1 = primary).
+#
+# Keys per control:
+#   rule_version, entity_type, entity_id_expr, source_table, source_record_id_expr,
+#   business_unit_expr, timestamps_expr, population_sql, sub_rules, evidence_items, issue_links
+# Keys per sub-rule:
+#   subtype, priority, expected_condition, exception_sql, actual_condition_expr,
+#   variance_expr, impact_expr, detection_confidence
+#   optional: severity (default = catalogue severity), source_table, source_record_id_expr
+# Evidence items: the evidence a reviewer expects for each exception.
+#   type SOURCE_RECORD  = the failing row itself (always present)
+#   type RELATED_RECORD = looked up with `sql` (columns: entity_id, source_table, record_id,
+#                         summary, record_timestamp, bronze_batch_id, bronze_record_hash).
+#                         No row for the entity -> a GAP evidence row.
+# Issue links: (sub-rule [, entity_like]) -> issue_id. First match in priority order wins.
+
+engine_version: "1.0.0"
+
+controls:
+
+  # --------------------------------------------------------------------------
+  CTL-TXN-001:   # Large transaction approval (POL-AML-001 §4.2)
+    rule_version: "1.0.0"
+    entity_type: TRANSACTION
+    entity_id_expr: "transaction_id"
+    source_table: silver.silver_transaction
+    source_record_id_expr: "transaction_id"
+    business_unit_expr: "CASE WHEN transaction_type IN ('WIRE_IN', 'WIRE_OUT') THEN 'Treasury Ops' ELSE 'Retail Banking' END"
+    timestamps_expr: "map('transaction_timestamp', CAST(transaction_timestamp AS STRING))"
+    population_sql: |
+      SELECT * FROM {catalog}.silver.silver_transaction
+      WHERE status = 'COMPLETED'
+        AND transaction_date BETWEEN DATE'{period_start}' AND DATE'{period_end}'
+    sub_rules:
+      - subtype: MISSING_APPROVAL
+        priority: 1
+        expected_condition: "Payments of CAD 10,000 or more have a second approver (approval_id is set)."
+        exception_sql: |
+          SELECT * FROM population
+          WHERE amount_cad >= 10000 AND approval_id IS NULL
+        actual_condition_expr: "concat('approval_id = NULL; amount_cad = ', CAST(amount_cad AS STRING))"
+        variance_expr: "concat('CAD ', CAST(amount_cad - 10000 AS STRING), ' above the 10,000 limit with no second approval')"
+        impact_expr: "amount_cad"
+        detection_confidence: 1.0
+      - subtype: MISSING_EVIDENCE
+        priority: 2
+        severity: MEDIUM
+        expected_condition: "Payments of CAD 10,000 or more have a supporting document (evidence_id is set)."
+        exception_sql: |
+          SELECT * FROM population
+          WHERE amount_cad >= 10000 AND evidence_id IS NULL
+        actual_condition_expr: "concat('evidence_id = NULL; amount_cad = ', CAST(amount_cad AS STRING))"
+        variance_expr: "'Supporting document missing'"
+        impact_expr: "amount_cad"
+        detection_confidence: 1.0
+    evidence_items:
+      - name: TRANSACTION_RECORD
+        type: SOURCE_RECORD
+      - name: ACCOUNT_RECORD
+        type: RELATED_RECORD
+        source_table: silver.silver_customer_account
+        sql: |
+          SELECT t.transaction_id AS entity_id,
+                 'silver.silver_customer_account' AS source_table,
+                 a.account_id AS record_id,
+                 concat('Account ', a.account_id, ' of ', a.customer_id, ', status ', a.account_status) AS summary,
+                 CAST(a.account_open_date AS STRING) AS record_timestamp,
+                 a.bronze_batch_id, a.bronze_record_hash
+          FROM {catalog}.silver.silver_transaction t
+          JOIN {catalog}.silver.silver_customer_account a ON a.account_id = t.account_id
+    issue_links:
+      - subtype: MISSING_APPROVAL
+        issue_id: ISS-320          # Second approver bypass in branch system
+      - subtype: MISSING_EVIDENCE
+        issue_id: ISS-309          # Missing payment evidence in branch transfers
+
+  # --------------------------------------------------------------------------
+  CTL-TXN-002:   # Unusual transaction pattern (POL-AML-001 §5.1–5.3)
+    rule_version: "1.0.0"
+    entity_type: CUSTOMER
+    entity_id_expr: "customer_id"
+    source_table: silver.silver_transaction
+    source_record_id_expr: "transaction_id"
+    business_unit_expr: "CASE WHEN transaction_type IN ('WIRE_IN', 'WIRE_OUT') THEN 'Treasury Ops' ELSE 'Retail Banking' END"
+    timestamps_expr: "map('transaction_timestamp', CAST(transaction_timestamp AS STRING))"
+    population_sql: |
+      SELECT * FROM {catalog}.silver.silver_transaction
+      WHERE status = 'COMPLETED'
+        AND transaction_date BETWEEN DATE'{period_start}' AND DATE'{period_end}'
+    sub_rules:
+      - subtype: STRUCTURING
+        priority: 1
+        expected_condition: "No customer makes 3 or more cash deposits of CAD 9,000–9,999.99 within 24 hours with a total of CAD 10,000 or more."
+        # For each in-band deposit, count the in-band deposits in the next 24 hours.
+        exception_sql: |
+          SELECT p.* FROM population p
+          WHERE p.transaction_type = 'CASH_DEPOSIT'
+            AND p.amount_cad BETWEEN 9000 AND 9999.99
+            AND p.customer_id IN (
+              SELECT customer_id FROM (
+                SELECT customer_id,
+                       count(*) OVER w AS deposits_24h,
+                       sum(amount_cad) OVER w AS total_24h
+                FROM population
+                WHERE transaction_type = 'CASH_DEPOSIT' AND amount_cad BETWEEN 9000 AND 9999.99
+                WINDOW w AS (PARTITION BY customer_id
+                             ORDER BY unix_timestamp(transaction_timestamp)
+                             RANGE BETWEEN CURRENT ROW AND 86400 FOLLOWING)
+              ) WHERE deposits_24h >= 3 AND total_24h >= 10000)
+        actual_condition_expr: "concat('Cash deposit CAD ', CAST(amount_cad AS STRING), ' at ', CAST(transaction_timestamp AS STRING))"
+        variance_expr: "concat('CAD ', CAST(10000 - amount_cad AS STRING), ' below the 10,000 reporting threshold')"
+        impact_expr: "amount_cad"
+        detection_confidence: 0.8
+      - subtype: HIGH_RISK_GEOGRAPHY
+        priority: 2
+        expected_condition: "No transaction of CAD 5,000 or more with a high-risk country without review."
+        exception_sql: |
+          SELECT * FROM population
+          WHERE amount_cad >= 5000
+            AND country_code IN (SELECT country_code FROM {catalog}.reference.high_risk_countries)
+        actual_condition_expr: "concat(transaction_type, ' CAD ', CAST(amount_cad AS STRING), ' with country ', country_code)"
+        variance_expr: "concat('Country ', country_code, ' is high-risk; CAD ', CAST(amount_cad - 5000 AS STRING), ' above the 5,000 limit')"
+        impact_expr: "amount_cad"
+        detection_confidence: 0.9
+    evidence_items:
+      - name: TRANSACTION_RECORDS
+        type: SOURCE_RECORD
+      - name: CUSTOMER_PROFILE
+        type: RELATED_RECORD
+        source_table: silver.silver_customer_account
+        sql: |
+          SELECT customer_id AS entity_id,
+                 'silver.silver_customer_account' AS source_table,
+                 account_id AS record_id,
+                 concat('Customer ', customer_id, ', risk rating ', risk_rating, ', account ', account_id, ' ', account_status) AS summary,
+                 CAST(account_open_date AS STRING) AS record_timestamp,
+                 bronze_batch_id, bronze_record_hash
+          FROM {catalog}.silver.silver_customer_account
+    issue_links:
+      - subtype: STRUCTURING
+        issue_id: ISS-303          # Structuring alerts not reviewed in time
+
+  # --------------------------------------------------------------------------
+  CTL-TXN-003:   # Dormant-account activity (POL-AML-001 §6.1)
+    rule_version: "1.0.0"
+    entity_type: ACCOUNT
+    entity_id_expr: "account_id"
+    source_table: silver.silver_transaction
+    source_record_id_expr: "transaction_id"
+    business_unit_expr: "'Retail Banking'"
+    timestamps_expr: "map('transaction_timestamp', CAST(transaction_timestamp AS STRING))"
+    # Population = dormant accounts (one row per account).
+    population_sql: |
+      SELECT * FROM {catalog}.silver.silver_customer_account
+      WHERE account_status = 'DORMANT'
+    sub_rules:
+      - subtype: DORMANT_ACCOUNT_ACTIVITY
+        priority: 1
+        expected_condition: "No customer-initiated transaction of CAD 5,000 or more on a dormant account without identity verification."
+        # Customer-initiated = not an incoming payment.
+        exception_sql: |
+          SELECT t.* FROM {catalog}.silver.silver_transaction t
+          JOIN population p ON p.account_id = t.account_id
+          WHERE t.status = 'COMPLETED'
+            AND t.transaction_date BETWEEN DATE'{period_start}' AND DATE'{period_end}'
+            AND t.amount_cad >= 5000
+            AND t.transaction_type NOT IN ('WIRE_IN', 'EFT_IN')
+        actual_condition_expr: "concat(transaction_type, ' CAD ', CAST(amount_cad AS STRING), ' via ', channel, ' on a DORMANT account')"
+        variance_expr: "concat('CAD ', CAST(amount_cad - 5000 AS STRING), ' above the 5,000 limit')"
+        impact_expr: "amount_cad"
+        detection_confidence: 1.0
+    evidence_items:
+      - name: TRANSACTION_RECORD
+        type: SOURCE_RECORD
+      - name: ACCOUNT_RECORD
+        type: RELATED_RECORD
+        source_table: silver.silver_customer_account
+        sql: |
+          SELECT account_id AS entity_id,
+                 'silver.silver_customer_account' AS source_table,
+                 account_id AS record_id,
+                 concat('Account ', account_id, ' status ', account_status,
+                        ', last customer activity ', CAST(last_customer_activity_date AS STRING)) AS summary,
+                 CAST(last_customer_activity_date AS STRING) AS record_timestamp,
+                 bronze_batch_id, bronze_record_hash
+          FROM {catalog}.silver.silver_customer_account
+    issue_links:
+      - subtype: DORMANT_ACCOUNT_ACTIVITY
+        issue_id: ISS-306          # Dormant account reactivated without ID check
+
+  # --------------------------------------------------------------------------
+  CTL-ACC-001:   # Access recertification (POL-ACC-002 §3.1–3.4)
+    rule_version: "1.0.0"
+    entity_type: EMPLOYEE_APPLICATION
+    entity_id_expr: "concat(employee_id, '|', application_name)"
+    source_table: silver.silver_employee_access
+    source_record_id_expr: "access_record_id"
+    business_unit_expr: "business_unit"
+    timestamps_expr: >-
+      map('access_granted_date', CAST(access_granted_date AS STRING),
+          'access_review_date', CAST(access_review_date AS STRING),
+          'termination_date', CAST(termination_date AS STRING))
+    # Population = active access at period end (one entity = employee + application).
+    population_sql: |
+      SELECT * FROM {catalog}.silver.silver_employee_access
+      WHERE access_status = 'ACTIVE'
+        AND access_granted_date <= DATE'{period_end}'
+    sub_rules:
+      - subtype: TERMINATED_WITH_ACCESS
+        priority: 1
+        expected_condition: "A leaver has no active access 1 business day after the termination date."
+        exception_sql: |
+          SELECT * FROM population
+          WHERE termination_date IS NOT NULL
+            AND termination_date < date_sub(DATE'{period_end}', 1)
+        actual_condition_expr: "concat('termination_date = ', CAST(termination_date AS STRING), '; ', access_role, ' on ', application_name, ' still ACTIVE')"
+        variance_expr: "concat(CAST(datediff(DATE'{period_end}', termination_date) AS STRING), ' days since termination at period end (limit 1)')"
+        impact_expr: "0"
+        detection_confidence: 1.0
+      - subtype: PRIVILEGED_REVIEW_OVERDUE
+        priority: 2
+        severity: HIGH
+        expected_condition: "Privileged access is recertified at least every 90 days."
+        exception_sql: |
+          SELECT * FROM population
+          WHERE privileged_access_flag = 'Y'
+            AND access_review_date < date_sub(DATE'{period_end}', 90)
+        actual_condition_expr: "concat('privileged ', access_role, '; last review ', CAST(access_review_date AS STRING))"
+        variance_expr: "concat(CAST(datediff(DATE'{period_end}', access_review_date) AS STRING), ' days since last review (limit 90)')"
+        impact_expr: "0"
+        detection_confidence: 1.0
+      - subtype: STANDARD_REVIEW_OVERDUE
+        priority: 3
+        severity: MEDIUM
+        expected_condition: "Standard access is recertified at least every 365 days."
+        exception_sql: |
+          SELECT * FROM population
+          WHERE privileged_access_flag = 'N'
+            AND access_review_date < date_sub(DATE'{period_end}', 365)
+        actual_condition_expr: "concat('standard ', access_role, '; last review ', CAST(access_review_date AS STRING))"
+        variance_expr: "concat(CAST(datediff(DATE'{period_end}', access_review_date) AS STRING), ' days since last review (limit 365)')"
+        impact_expr: "0"
+        detection_confidence: 1.0
+      - subtype: UNAUTHORIZED_ROLE
+        priority: 4
+        severity: HIGH
+        expected_condition: "Each access matches the role entitlement matrix."
+        exception_sql: |
+          SELECT p.* FROM population p
+          LEFT ANTI JOIN {catalog}.reference.role_entitlement_matrix m
+            ON m.employee_role = p.employee_role
+           AND m.application_name = p.application_name
+           AND m.allowed_access_role = p.access_role
+        actual_condition_expr: "concat(employee_role, ' holds ', access_role, ' on ', application_name)"
+        variance_expr: "concat('Role ', access_role, ' is not in the entitlement matrix for ', employee_role)"
+        impact_expr: "0"
+        detection_confidence: 1.0
+    evidence_items:
+      - name: ACCESS_RECORD
+        type: SOURCE_RECORD
+      - name: HR_RECORD
+        type: RELATED_RECORD
+        source_table: silver.silver_employee_access
+        # The HR termination date arrives joined to the IAM extract (data_dictionary.md §1).
+        sql: |
+          SELECT concat(employee_id, '|', application_name) AS entity_id,
+                 'silver.silver_employee_access' AS source_table,
+                 concat(employee_id, ':HR') AS record_id,
+                 CASE WHEN termination_date IS NULL THEN concat('HR: ', employee_id, ' is employed (', employee_role, ', ', business_unit, ')')
+                      ELSE concat('HR: ', employee_id, ' terminated on ', CAST(termination_date AS STRING)) END AS summary,
+                 CAST(termination_date AS STRING) AS record_timestamp,
+                 bronze_batch_id, bronze_record_hash
+          FROM {catalog}.silver.silver_employee_access
+      - name: MANAGER_ATTESTATION
+        type: RELATED_RECORD
+        source_table: reference.manager_attestations
+        sql: |
+          SELECT concat(employee_id, '|', application_name) AS entity_id,
+                 'reference.manager_attestations' AS source_table,
+                 concat(employee_id, '|', application_name, '|', attested_by) AS record_id,
+                 concat('Manager ', attested_by, ' attested on ', CAST(attested_date AS STRING)) AS summary,
+                 CAST(attested_date AS STRING) AS record_timestamp,
+                 CAST(NULL AS STRING) AS bronze_batch_id, CAST(NULL AS STRING) AS bronze_record_hash
+          FROM {catalog}.reference.manager_attestations
+          WHERE attested_date <= DATE'{period_end}'
+    issue_links:
+      - subtype: TERMINATED_WITH_ACCESS
+        issue_id: ISS-301          # Terminated users keep access (the only link for ISS-301)
+      - subtype: UNAUTHORIZED_ROLE
+        issue_id: ISS-314          # Role entitlement matrix missing new roles
+
+  # --------------------------------------------------------------------------
+  CTL-ACC-002:   # Segregation of duties (POL-ACC-002 §4.1)
+    rule_version: "1.0.0"
+    entity_type: EMPLOYEE_APPLICATION
+    entity_id_expr: "concat(employee_id, '|', application_name)"
+    source_table: silver.silver_employee_access
+    source_record_id_expr: "access_record_id"
+    business_unit_expr: "business_unit"
+    timestamps_expr: >-
+      map('access_granted_date', CAST(access_granted_date AS STRING),
+          'access_review_date', CAST(access_review_date AS STRING))
+    population_sql: |
+      SELECT * FROM {catalog}.silver.silver_employee_access
+      WHERE access_status = 'ACTIVE'
+        AND access_granted_date <= DATE'{period_end}'
+    sub_rules:
+      - subtype: SOD_CONFLICT
+        priority: 1
+        expected_condition: "No person holds both roles of a conflicting pair on the same application."
+        # Each returned row is one of the two conflicting access rows.
+        exception_sql: |
+          SELECT p.* FROM population p
+          JOIN {catalog}.reference.sod_conflict_matrix m
+            ON m.application_name = p.application_name
+           AND p.access_role IN (m.role_a, m.role_b)
+          JOIN population q
+            ON q.employee_id = p.employee_id
+           AND q.application_name = p.application_name
+           AND q.access_role = CASE WHEN p.access_role = m.role_a THEN m.role_b ELSE m.role_a END
+        actual_condition_expr: "concat(employee_id, ' holds ', access_role, ' on ', application_name)"
+        variance_expr: "concat('Conflicting role pair on ', application_name)"
+        impact_expr: "0"
+        detection_confidence: 1.0
+    evidence_items:
+      - name: ACCESS_RECORDS
+        type: SOURCE_RECORD
+      - name: MANAGER_ATTESTATION
+        type: RELATED_RECORD
+        source_table: reference.manager_attestations
+        sql: |
+          SELECT concat(employee_id, '|', application_name) AS entity_id,
+                 'reference.manager_attestations' AS source_table,
+                 concat(employee_id, '|', application_name, '|', attested_by) AS record_id,
+                 concat('Manager ', attested_by, ' attested on ', CAST(attested_date AS STRING)) AS summary,
+                 CAST(attested_date AS STRING) AS record_timestamp,
+                 CAST(NULL AS STRING) AS bronze_batch_id, CAST(NULL AS STRING) AS bronze_record_hash
+          FROM {catalog}.reference.manager_attestations
+          WHERE attested_date <= DATE'{period_end}'
+    issue_links:
+      - subtype: SOD_CONFLICT
+        entity_like: "%|PAYMENTS-HUB"
+        issue_id: ISS-302          # Payment initiate and approve roles not separated
+      - subtype: SOD_CONFLICT
+        entity_like: "%|CORE-BANKING"
+        issue_id: ISS-310          # DBA holds application admin on core banking
+
+  # --------------------------------------------------------------------------
+  CTL-REG-001:   # Regulatory reporting completeness (POL-REG-003 §2–5)
+    rule_version: "1.0.0"
+    entity_type: REGULATORY_REPORT
+    # A filed report is identified by report_id; a missing one by its expected key.
+    entity_id_expr: "coalesce(report_id, expected_report_key)"
+    source_table: silver.silver_regulatory_reporting
+    source_record_id_expr: "report_id"
+    business_unit_expr: "CASE report_type WHEN 'LCTR' THEN 'Retail Banking' WHEN 'EFTR' THEN 'Treasury Ops' ELSE 'Compliance' END"
+    timestamps_expr: >-
+      map('due_date', CAST(due_date AS STRING),
+          'submission_timestamp', CAST(submission_timestamp AS STRING))
+    # Population = every expected report of the period, with the filed report if any.
+    population_sql: |
+      SELECT c.expected_report_key, c.report_type, c.reporting_period, c.related_transaction_id,
+             c.due_date, c.source_amount,
+             r.report_id, r.reported_amount, r.submission_status, r.submission_timestamp,
+             r.approval_status, r.bronze_batch_id, r.bronze_record_hash
+      FROM {catalog}.reference.report_calendar c
+      LEFT JOIN {catalog}.silver.silver_regulatory_reporting r
+        ON r.expected_report_key = c.expected_report_key
+      WHERE c.reporting_period = date_format(DATE'{period_start}', 'yyyy-MM')
+    sub_rules:
+      - subtype: MISSING_REPORT
+        priority: 1
+        expected_condition: "Every expected report in the report calendar is filed."
+        exception_sql: |
+          SELECT * FROM population WHERE report_id IS NULL
+        source_table: reference.report_calendar
+        source_record_id_expr: "expected_report_key"
+        actual_condition_expr: "concat('No ', report_type, ' found for ', expected_report_key)"
+        variance_expr: "concat('Report not filed; due ', CAST(due_date AS STRING))"
+        impact_expr: "source_amount"
+        detection_confidence: 1.0
+      - subtype: LATE_SUBMISSION
+        priority: 2
+        expected_condition: "Each report is submitted on or before its due date."
+        exception_sql: |
+          SELECT * FROM population
+          WHERE report_id IS NOT NULL AND to_date(submission_timestamp) > due_date
+        actual_condition_expr: "concat('Submitted ', CAST(to_date(submission_timestamp) AS STRING), '; due ', CAST(due_date AS STRING))"
+        variance_expr: "concat(CAST(datediff(to_date(submission_timestamp), due_date) AS STRING), ' days late')"
+        impact_expr: "source_amount"
+        detection_confidence: 1.0
+      - subtype: UNAPPROVED_SUBMISSION
+        priority: 3
+        expected_condition: "A submitted report has approval_status = APPROVED."
+        exception_sql: |
+          SELECT * FROM population
+          WHERE submission_status = 'SUBMITTED' AND approval_status <> 'APPROVED'
+        actual_condition_expr: "concat('submission_status = SUBMITTED; approval_status = ', approval_status)"
+        variance_expr: "concat('approval_status ', approval_status, ' (expected APPROVED)')"
+        impact_expr: "reported_amount"
+        detection_confidence: 1.0
+      - subtype: UNRECONCILED_AMOUNT
+        priority: 4
+        expected_condition: "The reported amount is within 1% of the source amount."
+        exception_sql: |
+          SELECT * FROM population
+          WHERE report_id IS NOT NULL
+            AND abs(reported_amount - source_amount) / source_amount > 0.01
+        actual_condition_expr: "concat('reported ', CAST(reported_amount AS STRING), '; source ', CAST(source_amount AS STRING))"
+        variance_expr: "concat(format_number(abs(reported_amount - source_amount) / source_amount * 100, 2), '% difference (limit 1%)')"
+        impact_expr: "abs(reported_amount - source_amount)"
+        detection_confidence: 1.0
+    evidence_items:
+      - name: REPORTING_RECORD
+        type: SOURCE_RECORD
+      - name: SOURCE_DATA
+        type: RELATED_RECORD
+        source_table: silver.silver_transaction
+        # LCTR/EFTR: the transaction that created the obligation. OSFI: the ledger figure.
+        sql: |
+          SELECT coalesce(r.report_id, c.expected_report_key) AS entity_id,
+                 'silver.silver_transaction' AS source_table,
+                 t.transaction_id AS record_id,
+                 concat('Source transaction ', t.transaction_id, ': ', t.transaction_type,
+                        ' CAD ', CAST(t.amount_cad AS STRING), ' on ', CAST(t.transaction_date AS STRING)) AS summary,
+                 CAST(t.transaction_timestamp AS STRING) AS record_timestamp,
+                 t.bronze_batch_id, t.bronze_record_hash
+          FROM {catalog}.reference.report_calendar c
+          LEFT JOIN {catalog}.silver.silver_regulatory_reporting r ON r.expected_report_key = c.expected_report_key
+          JOIN {catalog}.silver.silver_transaction t ON t.transaction_id = c.related_transaction_id
+          UNION ALL
+          SELECT coalesce(r.report_id, c.expected_report_key) AS entity_id,
+                 'reference.report_calendar' AS source_table,
+                 c.expected_report_key AS record_id,
+                 concat('Source ledger figure CAD ', CAST(c.source_amount AS STRING), ' for ', c.report_type,
+                        ' ', c.reporting_period) AS summary,
+                 CAST(c.due_date AS STRING) AS record_timestamp,
+                 CAST(NULL AS STRING) AS bronze_batch_id, CAST(NULL AS STRING) AS bronze_record_hash
+          FROM {catalog}.reference.report_calendar c
+          LEFT JOIN {catalog}.silver.silver_regulatory_reporting r ON r.expected_report_key = c.expected_report_key
+          WHERE c.related_transaction_id IS NULL
+    issue_links:
+      - subtype: LATE_SUBMISSION
+        issue_id: ISS-304          # LCTR filed after the deadline
+      - subtype: UNAPPROVED_SUBMISSION
+        issue_id: ISS-308          # EFTR submitted without second approval
+
+  # --------------------------------------------------------------------------
+  CTL-PRV-001:   # Data retention purge check (POL-PRV-004 §3). INACTIVE in the catalogue:
+    # the block exists so that the active_flag filter is the only reason it is skipped.
+    rule_version: "1.0.0"
+    entity_type: ACCOUNT
+    entity_id_expr: "account_id"
+    source_table: silver.silver_customer_account
+    source_record_id_expr: "account_id"
+    business_unit_expr: "'Retail Banking'"
+    timestamps_expr: "map('account_close_date', CAST(account_close_date AS STRING))"
+    population_sql: |
+      SELECT * FROM {catalog}.silver.silver_customer_account
+      WHERE account_status = 'CLOSED'
+    sub_rules:
+      - subtype: RETENTION_EXPIRED
+        priority: 1
+        expected_condition: "Records are purged within 90 days after the 5-year retention period."
+        exception_sql: |
+          SELECT * FROM population
+          WHERE account_close_date < date_sub(add_months(DATE'{as_of_date}', -60), 90)
+        actual_condition_expr: "concat('Closed on ', CAST(account_close_date AS STRING), '; record not purged')"
+        variance_expr: "concat(CAST(datediff(DATE'{as_of_date}', account_close_date) AS STRING), ' days since close')"
+        impact_expr: "0"
+        detection_confidence: 1.0
+    evidence_items:
+      - name: ACCOUNT_RECORD
+        type: SOURCE_RECORD
+    issue_links: []

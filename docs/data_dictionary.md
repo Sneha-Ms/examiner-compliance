@@ -179,21 +179,53 @@ MISSING_REVIEW_DATE, NO_CALENDAR_ENTRY, CLOSED_WITHOUT_CLOSER`.
 ### gold.gold_control_test_results
 `test_run_id, control_id, control_name, control_domain, period, population_count,
 exception_count, exception_rate, threshold, test_status (PASS/FAIL/NO_POPULATION),
-executed_at, is_latest, engine_version, run_parameters (JSON)`
+executed_at, is_latest, engine_version, rule_version, run_parameters (JSON)`
+
+- Append-only history: each run adds one row per active control. `test_run_id` =
+  `TR-<period>-<UTC yyyymmddThhmmss>`. After the append, `is_latest` is TRUE only for the newest
+  run of each control + period.
+- `population_count` and `exception_count` count distinct entities. `exception_rate` is NULL
+  when the status is NO_POPULATION.
 
 ### gold.gold_compliance_exceptions
-`exception_id, exception_key, test_run_id, control_id, exception_subtype, entity_id,
-entity_type, business_unit, period, exception_description, severity, risk_score,
+`exception_id, exception_key, test_run_id, control_id, control_domain, exception_subtype,
+entity_id, entity_type, business_unit, period, exception_description, severity, risk_score,
 risk_band, evidence_ref, owner, status (OPEN / UNDER_REVIEW / ESCALATED — never CLOSED
-by the system), linked_issue_id, impact_amount_cad, detection_confidence, created_at,
-last_seen_run_id, repeat_count_12m`
+by the system), linked_issue_id, impact_amount_cad, detection_confidence,
+evidence_completeness, created_at, last_seen_run_id, repeat_count_12m`
+
+| Column | Notes |
+|---|---|
+| exception_key | `sha2(concat_ws('\|\|', control_id, entity_id, period), 256)`; MERGE key |
+| exception_id | `EXC-nnnnn`; set once on insert (pinned or max + 1), never changed |
+| test_run_id / last_seen_run_id | First run that found it / latest run that found it |
+| exception_subtype | Failed sub-rules, comma-separated, by priority (first = primary) |
+| entity_type | TRANSACTION, CUSTOMER, ACCOUNT, EMPLOYEE_APPLICATION, REGULATORY_REPORT |
+| severity | Highest severity of the failed sub-rules |
+| evidence_ref | Comma-separated evidence IDs, e.g. `EVD-10025-01,EVD-10025-02,EVD-10025-03` |
+| owner | `control_owner` from the catalogue |
+| status | Set to OPEN on insert; a rerun never changes it |
+| risk_score, risk_band | Written by `05_risk_scoring` only |
+| evidence_completeness | Expected evidence items found / expected (0–1) |
+| repeat_count_12m | Earlier periods in the last 12 months with the same control_id + entity_id |
 
 ### gold.gold_compliance_evidence
-`evidence_id, exception_id, evidence_type (SOURCE_RECORD / RELATED_RECORD / GAP),
-source_table, source_record_id, control_logic_applied, expected_condition,
+`evidence_id, exception_id, control_id, period, evidence_type (SOURCE_RECORD / RELATED_RECORD /
+GAP), evidence_item, source_table, source_record_id, control_logic_applied, expected_condition,
 actual_condition, variance, relevant_timestamps (MAP), related_records (ARRAY),
 policy_reference, evidence_summary, evidence_timestamp, lineage_ref
 (table@version + batch_id + record_hash), evidence_completeness, review_status`
+
+| Column | Notes |
+|---|---|
+| evidence_id | `EVD-<exception number>-NN`, e.g. `EVD-10025-03` |
+| evidence_item | Expected item name from `control_rules.yml` (e.g. `MANAGER_ATTESTATION`) |
+| source_table | `schema.table`, e.g. `silver.silver_employee_access`; NULL record ID on GAP rows |
+| control_logic_applied | Rendered SQL: population CTE + sub-rule SQL (source rows) or lookup SQL (related / GAP) |
+| relevant_timestamps | e.g. `{termination_date, access_review_date, access_granted_date}` |
+| related_records | Other records of the same evidence pack, as `table:record_id` |
+| lineage_ref | `silver.silver_employee_access@v4\|batch=IAM-20261130-01\|hash=<sha256>`; reference tables: `batch=n/a\|hash=n/a` |
+| review_status | `PENDING_REVIEW` (set by the system) |
 
 ### gold.gold_compliance_dashboard
 `period, control_domain, business_unit, control_id, controls_evaluated,
@@ -214,17 +246,17 @@ model_version, generated_at, full_response_text`
 
 | Table | Purpose |
 |---|---|
-| features.exception_features | One row per exception: the nine risk factors |
+| features.exception_features | One row per open exception: exception_id, control_id, control_domain, period, severity, business_unit, linked_issue_id + the nine factors (same names and types as the training set) + feature_timestamp. Full refresh each run |
 | ml.exception_training_set | Historical exceptions + `review_outcome` label (CONFIRMED / DISMISSED). Columns: training_record_id, control_id, control_domain, severity, severity_num, impact_amount_cad, control_criticality_num, repeat_count_12m, age_days, bu_open_exceptions, evidence_completeness, days_overdue, detection_confidence, review_outcome, reviewed_by, review_date. Written by `01_generate_data` |
-| ml.exception_risk_scores | exception_id, rule_score, ml_probability, risk_score, risk_band, top_risk_factors, recommended_priority, model_or_rule_version, scoring_timestamp, human_review_required |
+| ml.exception_risk_scores | exception_id, period, control_id, control_domain, severity, rule_score, ml_probability, risk_score, risk_band, top_risk_factors (ARRAY, e.g. `severity: 20.0`), recommended_priority (P1–P4), model_or_rule_version (`rules-1.0.0 + model-v<n>`), scoring_timestamp, human_review_required (always TRUE). MERGE on exception_id |
 | ml.exception_risk_model | UC registered model (alias `champion`) |
 | serving.policy_chunks | chunk_id, doc_id, title, version, effective_date, owner, section, access_classification, chunk_text |
 | serving.policy_chunks_index | Vector Search Delta Sync index on policy_chunks |
 | monitoring.agent_audit_log | request_id, user, prompt, tool_name, tool_input, tool_output_hash, latency_ms, status, timestamp |
 | monitoring.rag_eval_results | question, expected_answer, retrieved_sections, generated_answer, citation_accuracy, groundedness, run_id |
 | monitoring.agent_eval_results | case_id, scenario, expected_behaviour, actual, pass_fail, run_id |
-| monitoring.pipeline_runs | run_id, step, status, rows_in, rows_out, started_at, ended_at, error |
-| monitoring.notifications | Simulated alerts for CRITICAL exceptions |
+| monitoring.pipeline_runs | run_id, step, status, rows_in, rows_out, started_at, ended_at, error. Control steps: `control:<control_id>:<period>`; skipped controls have status SKIPPED and the reason in `error` |
+| monitoring.notifications | Simulated alerts, one per CRITICAL exception: notification_id (`NTF-<exception_id>`), exception_id, control_id, period, severity, channel, recipient (control owner), message, delivery_status (`SIMULATED`), created_at. Insert-only MERGE |
 
 ---
 

@@ -18,7 +18,7 @@ new ADR and mark the old one "Superseded by ADR-xxx".
 - **Decision:** A Python generator (`src/examiner/datagen/`, seed 42) writes CSV/JSON files to the UC Volume `/Volumes/<catalog>/reference/landing/<dataset>/`. Transactions arrive as 3 file drops to demonstrate incremental loads and late arrivals.
 - **Consequence:** Fully reproducible. The planted scenarios in `controls_spec.md` §3 are hard-coded in the generator.
 
-### ADR-004 — Control definition split
+### ADR-004 — Control definition split (template parameters changed by ADR-017)
 - **Context:** The assessment requires a metadata-driven engine and a control catalogue with business fields.
 - **Decision:** Business metadata (owner, severity, threshold, policy, active_flag) comes from the catalogue dataset through Bronze → Silver. Technical logic (population SQL, exception SQL template, entity key, expected evidence items) is in `config/control_rules.yml`, keyed by `control_id`. The engine joins them at run time and renders SQL templates with parameters (`{catalog}`, `{period_start}`, `{period_end}`, `{threshold_amount}`).
 - **Consequence:** To add a control, add one catalogue row and one YAML block. No new notebook. Rule changes are versioned in Git (`rule_version`).
@@ -87,3 +87,87 @@ new ADR and mark the old one "Superseded by ADR-xxx".
   - **Reference tables** (fx rates, matrices, report calendar, pinned IDs, attestations) and `ml.exception_training_set` are written straight to Delta by `01_generate_data`. They are not source feeds.
   - **The generator is pure Python** (no Spark), so it is unit-tested locally. The tests re-implement each control rule in Python and prove that only the planted rows fail.
 - **Consequence:** Simple to explain and rerun-safe. The planted IDs are fixed in code, not dependent on random draws.
+
+### ADR-017 — Control engine execution and sub-rule aggregation
+- **Context:** ADR-004 splits business metadata and SQL logic. The engine needed rules for how one
+  control with several sub-rules becomes test results and exceptions.
+- **Decision:**
+  - **Template parameters:** only `{catalog}`, `{period_start}`, `{period_end}`, `{as_of_date}`.
+    `render()` rejects any other placeholder and any stray brace, and checks each value
+    (plain identifier or ISO date). Thresholds are written in the YAML SQL. This replaces the
+    parameter list of ADR-004 (`{threshold_amount}` is not used).
+  - **One query per control:** `WITH population AS (...), hits_1 AS (<sub-rule 1>), ...` and the
+    sub-rules joined with `UNION ALL`. Every branch returns the same standard columns
+    (entity_id, source_record_id, business_unit, actual, variance, impact, timestamps, lineage).
+  - **Entity grain:** `population_count = count(DISTINCT entity_id)` over the population and
+    `exception_count` = distinct failing entities, so the rate compares like with like. For
+    CTL-ACC-001/002 the entity is employee + application (the SoD population is employee-application
+    pairs, not employees).
+  - **Aggregation:** one exception per (control_id, entity_id, period). `exception_subtype` lists
+    every failed sub-rule by priority; the first one is the primary. Severity = highest sub-rule
+    severity (a sub-rule may set a lower severity than the control, e.g. a standard review overdue is
+    MEDIUM). Detection confidence = highest. Impact = sum over distinct source records.
+  - **Spark finds, Python assembles:** the SQL runs in Spark over the full Silver tables. The hits are
+    collected (exceptions are rare by design: 59 in the demo) and `logic.py` (pure Python) does the
+    aggregation, status, IDs, links, repeats and evidence. That logic is unit-tested without Spark.
+  - **exception_key** = `sha2(concat_ws('||', control_id, entity_id, period), 256)`.
+  - **New IDs:** max existing ID + 1, in the order (period, control_id, entity_id), never a pinned or
+    used value. `test_run_id` = `TR-<period>-<UTC timestamp>`; all controls of one run share it.
+  - **Inactive or undefined controls** are skipped and logged in `monitoring.pipeline_runs`
+    (status `SKIPPED`). CTL-PRV-001 has a YAML block on purpose, so the active flag is the only
+    reason it is skipped.
+- **Consequence:** A new control or sub-rule is YAML only. At high volume, the same Python functions
+  can run as a Spark `groupBy` / pandas UDF; the hits list is the only part that grows with data.
+
+### ADR-018 — Issue linking
+- **Context:** The risk score and the agent need the remediation issue behind an exception.
+  `silver_compliance_issues` has `control_id` but no entity.
+- **Decision:** Links are configured per control in `control_rules.yml → issue_links`: (sub-rule,
+  optional `entity_like` SQL LIKE pattern) → issue_id. For an exception with several sub-rules,
+  the sub-rules are checked in priority order and the first matching link wins. No match →
+  `linked_issue_id = NULL`. ISS-301 links only to CTL-ACC-001 / TERMINATED_WITH_ACCESS. Issues
+  that are already VALIDATED or CLOSED are not linked (ISS-305, ISS-307, ISS-311, ISS-312).
+- **Consequence:** Links are explicit, reviewed in Git and explainable. In production, the GRC
+  system would hold the link (exception_id on the issue), and this table would only propose it.
+
+### ADR-019 — Evidence assembly
+- **Context:** REQ-E01..E03 need traceable evidence, including evidence that is missing.
+- **Decision:**
+  - `evidence_items` per control in the YAML: one `SOURCE_RECORD` item (the failing rows) and
+    `RELATED_RECORD` items, each with a lookup SQL that returns rows keyed by `entity_id`.
+    No row → a `GAP` evidence row. `evidence_completeness` = items found / items expected.
+  - CTL-ACC-001 expects the access record, the HR record (HR termination date, delivered joined to
+    the IAM extract) and the manager attestation. EMP-1033 has no attestation → EVD-10025-03 = GAP, 67%.
+  - Lookups are point-in-time: an attestation dated after the period end does not count
+    (two 2026-10 access exceptions get a GAP for this reason).
+  - `evidence_id` = `EVD-<exception number>-NN`, numbered in item order, then record ID.
+  - `lineage_ref` = `<schema.table>@v<Delta version>|batch=<bronze_batch_id>|hash=<bronze_record_hash>`.
+    Reference tables have no Bronze lineage (`batch=n/a|hash=n/a`). A GAP row stores the version
+    of the table where the absence was seen.
+  - `control_logic_applied` stores the rendered SQL (population CTE + sub-rule SQL) for source rows
+    and the rendered lookup SQL for related and GAP rows.
+  - Write: MERGE on `evidence_id`; old rows of the same exceptions that a rerun no longer produces
+    are deleted (`WHEN NOT MATCHED BY SOURCE`). Evidence of exceptions that are not seen again is kept.
+- **Consequence:** A reviewer can open the exact Silver row with `VERSION AS OF` and follow the
+  hash back to Bronze. Missing evidence is a visible row, not a silent absence.
+
+### ADR-020 — Risk scoring implementation
+- **Context:** ADR-007 fixes the hybrid formula. This ADR sets the implementation details.
+- **Decision:**
+  - Features are computed for every open exception (any period) in one SQL query.
+    `age_days` = `as_of_date` − date of `created_at` (first insert, kept on reruns), floor 0.
+    `bu_open_exceptions` = open exceptions in the same business unit and period.
+    `days_overdue` = from the linked issue in `silver_compliance_issues`.
+  - The rule score is pure Python (`scoring/rules.py`); the band uses the rounded final score.
+  - The model is trained inside `05_risk_scoring` (Free Edition, one job). Each training run registers
+    a new UC model version and moves `champion`. The widget `train_model=false` scores with the
+    existing champion only.
+  - The model is logged with `serialization_format="cloudpickle"` (the Databricks default, set
+    explicitly so that every MLflow version behaves the same), a signature and an input example.
+  - Scoring loads the champion with `mlflow.sklearn.load_model` and calls `predict_proba` on a pandas
+    DataFrame (no `spark_udf`, no serving endpoint).
+  - `ml.exception_risk_scores`: MERGE on `exception_id` (one current score; history = Delta versions).
+    Only `risk_score` and `risk_band` are merged back into the exceptions; never `status`.
+- **Consequence:** Reruns give the same scores (deterministic training, seed 42), with a new model
+  version number. Production: separate training job, validator-approved alias change (model card §10).
+

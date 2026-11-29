@@ -1,0 +1,92 @@
+# scoring.yml — exception risk scoring (controls_spec.md §4, ADR-007).
+#
+# rule_score  = 100 × Σ(weight × normalized factor)            (transparent, 0–100)
+# final_score = rule_weight × rule_score + model_weight × 100 × p_confirm
+#               (p_confirm = probability from the ML model that a reviewer confirms it)
+# The score only ranks work for reviewers. It never decides (human_review_required = TRUE).
+
+version: "1.0.0"
+
+# One entry per factor. Transforms (src/examiner/scoring/rules.py):
+#   ratio        min(value / divisor, cap)
+#   log10_ratio  min(log10(value + 1) / divisor, cap)
+#   one_minus    1 - value                (evidence completeness -> evidence gap)
+#   identity     value                    (already 0–1)
+# The weights must add up to 1.0.
+factors:
+  - name: severity
+    feature: severity_num              # LOW 1 … CRITICAL 4
+    transform: ratio
+    divisor: 4
+    weight: 0.20
+  - name: financial_impact
+    feature: impact_amount_cad
+    transform: log10_ratio
+    divisor: 6
+    cap: 1
+    weight: 0.15
+  - name: control_criticality
+    feature: control_criticality_num   # catalogue severity of the control
+    transform: ratio
+    divisor: 4
+    weight: 0.10
+  - name: repeat_occurrence
+    feature: repeat_count_12m
+    transform: ratio
+    divisor: 3
+    cap: 1
+    weight: 0.10
+  - name: exception_age
+    feature: age_days
+    transform: ratio
+    divisor: 60
+    cap: 1
+    weight: 0.05
+  - name: business_unit_exposure
+    feature: bu_open_exceptions
+    transform: ratio
+    divisor: 20
+    cap: 1
+    weight: 0.05
+  - name: evidence_gap
+    feature: evidence_completeness
+    transform: one_minus
+    weight: 0.10
+  - name: overdue_remediation
+    feature: days_overdue              # days overdue of the linked issue (0 if none)
+    transform: ratio
+    divisor: 30
+    cap: 1
+    weight: 0.15
+  - name: detection_confidence
+    feature: detection_confidence      # rule = 1.0, pattern 0.7–0.9
+    transform: identity
+    weight: 0.10
+
+hybrid:
+  rule_weight: 0.6
+  model_weight: 0.4
+
+# Bands on the final score (min = lowest score in the band). Highest band first.
+bands:
+  - {band: Critical, min: 80, priority: P1}
+  - {band: High,     min: 60, priority: P2}
+  - {band: Medium,   min: 40, priority: P3}
+  - {band: Low,      min: 0,  priority: P4}
+
+# Regulatory floor: an exception with this severity is never below this band.
+severity_floor:
+  CRITICAL: High
+
+top_risk_factors: 3
+
+# ML model (src/examiner/scoring/model.py). Trained on ml.exception_training_set.
+model:
+  name: exception_risk_model           # UC name: <catalog>.ml.exception_risk_model
+  alias: champion
+  experiment: examiner_risk_model      # /Users/<current user>/examiner_risk_model
+  label_column: review_outcome
+  positive_label: CONFIRMED
+  test_size: 0.25
+  C: 1.0                               # inverse regularization strength
+  top_k: 20                            # precision@20, recall@20

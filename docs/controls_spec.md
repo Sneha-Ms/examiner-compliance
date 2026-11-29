@@ -34,43 +34,58 @@ Technical logic (population SQL, exception SQL, entity key, evidence columns) li
 ### CTL-TXN-001 — Large transaction approval
 - **Population:** `silver_transaction` where `status = 'COMPLETED'` and `transaction_date` in period.
 - **Exception:** `amount_cad >= 10000` AND (`approval_id IS NULL` OR `evidence_id IS NULL`).
+  Two sub-rules (the OR): `MISSING_APPROVAL` (priority 1, HIGH) and `MISSING_EVIDENCE` (priority 2, MEDIUM).
 - **Entity ID:** `transaction_id`.
 - **Expected:** "Payments ≥ CAD 10,000 have a second approver and supporting evidence."
 - **Actual:** "approval_id = NULL" (or evidence_id = NULL).
 
 ### CTL-TXN-002 — Unusual transaction pattern (two sub-rules, one control)
 - **Population:** customers with ≥1 completed transaction in period.
-- **Sub-rule A, Structuring:** ≥3 CASH_DEPOSIT transactions, each 9,000–9,999.99 CAD, within 24 hours, total ≥ 10,000.
-- **Sub-rule B, High-risk geography:** transaction `country_code` in `reference.high_risk_countries` and `amount_cad >= 5000`.
+- **Sub-rule A, Structuring (`STRUCTURING`):** ≥3 CASH_DEPOSIT transactions, each 9,000–9,999.99 CAD, within 24 hours, total ≥ 10,000.
+- **Sub-rule B, High-risk geography (`HIGH_RISK_GEOGRAPHY`):** transaction `country_code` in `reference.high_risk_countries` and `amount_cad >= 5000`.
 - **Entity ID:** `customer_id` (sub-rule recorded in `exception_subtype`).
 - **Detection confidence:** A = 0.8, B = 0.9.
 - Rapid movement is **Designed** (documented as the next sub-rule; the assessment says "or").
 
 ### CTL-TXN-003 — Dormant-account activity
 - **Population:** accounts with `account_status = 'DORMANT'` at `period_start`.
-- **Exception:** a completed customer-initiated transaction with `amount_cad >= 5000` in period.
+- **Exception:** a completed customer-initiated transaction (not `WIRE_IN` / `EFT_IN`) with `amount_cad >= 5000` in period (`DORMANT_ACCOUNT_ACTIVITY`).
 - **Entity ID:** `account_id`.
 
 ### CTL-ACC-001 — Access recertification (four sub-rules)
 - **Population:** active access rows in `silver_employee_access` at `period_end`.
-- **Sub-rule A, Terminated with access:** `termination_date IS NOT NULL` AND `termination_date < period_end - 1 day` AND access still ACTIVE.
-- **Sub-rule B, Privileged review overdue:** `privileged_access_flag = 'Y'` AND `access_review_date < period_end - 90 days`.
-- **Sub-rule C, Standard review overdue:** `privileged_access_flag = 'N'` AND `access_review_date < period_end - 365 days`.
-- **Sub-rule D, Unauthorized role:** (`employee_role`, `access_role`, `application_name`) not in `reference.role_entitlement_matrix`.
+- **Sub-rule A, Terminated with access (`TERMINATED_WITH_ACCESS`, CRITICAL):** `termination_date IS NOT NULL` AND `termination_date < period_end - 1 day` AND access still ACTIVE.
+- **Sub-rule B, Privileged review overdue (`PRIVILEGED_REVIEW_OVERDUE`, HIGH):** `privileged_access_flag = 'Y'` AND `access_review_date < period_end - 90 days`.
+- **Sub-rule C, Standard review overdue (`STANDARD_REVIEW_OVERDUE`, MEDIUM):** `privileged_access_flag = 'N'` AND `access_review_date < period_end - 365 days`.
+- **Sub-rule D, Unauthorized role (`UNAUTHORIZED_ROLE`, HIGH):** (`employee_role`, `access_role`, `application_name`) not in `reference.role_entitlement_matrix`.
 - **Entity ID:** `employee_id` + `application_name`.
 
 ### CTL-ACC-002 — Segregation of duties
-- **Population:** distinct employees with active access in period.
-- **Exception:** the same `employee_id` holds a pair of conflicting roles on the same application, from `reference.sod_conflict_matrix` (e.g. `PAYMENT_INITIATE` + `PAYMENT_APPROVE`).
+- **Population:** distinct employee + application pairs with active access in period (same grain as the entity, ADR-017).
+- **Exception:** the same `employee_id` holds a pair of conflicting roles on the same application, from `reference.sod_conflict_matrix` (e.g. `PAYMENT_INITIATE` + `PAYMENT_APPROVE`) (`SOD_CONFLICT`).
 - **Entity ID:** `employee_id` + `application_name`.
 
 ### CTL-REG-001 — Regulatory reporting completeness (four sub-rules)
 - **Population:** expected reports for the period = rows in `reference.report_calendar`. The generator writes one row for each OSFI monthly return and one for each reportable transaction (cash ≥ 10,000 → LCTR; international EFT ≥ 10,000 → EFTR), with `due_date` and `source_amount`.
-- **Sub-rule A, Missing:** expected report has no matching row (anti-join).
-- **Sub-rule B, Late:** `submission_timestamp > due_date` (the generator sets `due_date`: LCTR +15 calendar days, EFTR +5 business days, OSFI monthly +30 days).
-- **Sub-rule C, Unapproved:** `submission_status = 'SUBMITTED'` AND `approval_status <> 'APPROVED'`.
-- **Sub-rule D, Unreconciled:** `abs(reported_amount - source_amount) / source_amount > 0.01`; `source_amount` from the calendar (for LCTR/EFTR it equals the transaction amount in `silver_transaction`).
+- **Sub-rule A, Missing (`MISSING_REPORT`):** expected report has no matching row (anti-join).
+- **Sub-rule B, Late (`LATE_SUBMISSION`):** `submission_timestamp > due_date` (the generator sets `due_date`: LCTR +15 calendar days, EFTR +5 business days, OSFI monthly +30 days).
+- **Sub-rule C, Unapproved (`UNAPPROVED_SUBMISSION`):** `submission_status = 'SUBMITTED'` AND `approval_status <> 'APPROVED'`.
+- **Sub-rule D, Unreconciled (`UNRECONCILED_AMOUNT`):** `abs(reported_amount - source_amount) / source_amount > 0.01`; `source_amount` from the calendar (for LCTR/EFTR it equals the transaction amount in `silver_transaction`).
 - **Entity ID:** `report_id` (or the expected-report key for missing reports).
+
+### Rules for all controls (ADR-017, ADR-018, ADR-019)
+- Sub-rule severity defaults to the catalogue severity; the YAML may set a lower one.
+- An entity that fails several sub-rules is **one** exception: `exception_subtype` lists the
+  sub-rules by priority (first = primary); severity and detection confidence = the highest.
+- `population_count` and `exception_count` count distinct entities.
+- Issue links (YAML `issue_links`): CTL-ACC-001 TERMINATED_WITH_ACCESS → ISS-301, UNAUTHORIZED_ROLE → ISS-314;
+  CTL-ACC-002 PAYMENTS-HUB → ISS-302, CORE-BANKING → ISS-310; CTL-TXN-001 MISSING_APPROVAL → ISS-320,
+  MISSING_EVIDENCE → ISS-309; CTL-TXN-002 STRUCTURING → ISS-303; CTL-TXN-003 → ISS-306;
+  CTL-REG-001 LATE_SUBMISSION → ISS-304, UNAPPROVED_SUBMISSION → ISS-308. Otherwise NULL.
+- Expected evidence items: TXN-001 transaction + account; TXN-002 transactions + customer profile;
+  TXN-003 transaction + account; ACC-001 access record + HR record + manager attestation;
+  ACC-002 access records + manager attestation; REG-001 reporting record + source data
+  (transaction, or the ledger figure for OSFI returns).
 
 ---
 
@@ -96,10 +111,13 @@ Technical logic (population SQL, exception SQL, entity key, evidence columns) li
 | PS-10 | Data quality | ~2% exact duplicate transactions; ~1% malformed (amount `"12,00x"`, date `"2026-13-45"`); `TXN-50090` is PENDING in drop 1 and COMPLETED in drop 2; ~25 transactions dated 2026-11-29/30 arrive only in drop 2 (late arrivals) | Quarantine, dedup and late-arrival handling are visible |
 
 ### Exception ID rule (ADR-005)
-- `exception_key = sha2(control_id || entity_id || period)`: stable on reruns.
+- `exception_key = sha2(control_id || entity_id || period)` with `||` as the separator
+  (`concat_ws('||', ...)`): stable on reruns.
 - `exception_id` is assigned one time on first insert and kept (MERGE on `exception_key`).
 - `reference.pinned_exception_ids` reserves `EXC-10025` for PS-04 (`CTL-ACC-001`, `EMP-1033|PAYMENTS-HUB`, `2026-11`) and `EXC-10031` for PS-05.
-- Other IDs: sequential from `EXC-10001`, skipping pinned values.
+- Other IDs: max existing ID + 1 (first one `EXC-10001`), in the order (period, control_id, entity_id),
+  skipping pinned values. 04 runs 2026-10 first, so October gets EXC-10001…10016 and November
+  EXC-10017…10059 (with EXC-10025 and EXC-10031 pinned).
 
 ---
 
